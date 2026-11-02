@@ -1,0 +1,5 @@
+# Course materials stay local (copyrighted / not for public sharing)
+*.pdf
+Previous Exams-*/
+
+.DS_Store

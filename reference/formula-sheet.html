@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MT1 Formula Sheet</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Reference</p>
+  <h1>Formula sheet &amp; traps</h1>
+  <p class="meta">Everything from slides 1–4 on one page, plus the bonus control updates. Prints to about 5 pages.</p>
+  <nav class="lesson-nav">
+    <a href="../index.html">← Course index</a>
+    <span class="spacer"></span>
+    <a href="#equation-decoder">Decode the exam's equation sheet ↓</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#notation">Notation</a> · <a href="#model">Model</a> · <a href="#reward-conventions">Reward conventions</a> · <a href="#return">Return</a> · <a href="#values">Values</a> · <a href="#bellman-expectation">Bellman expectation</a> · <a href="#policy-evaluation">Policy evaluation</a> · <a href="#optimality">Optimality</a> · <a href="#policy-improvement">Improvement</a> · <a href="#policy-iteration">PI</a> · <a href="#value-iteration">VI</a> · <a href="#pi-vs-vi">PI vs VI</a> · <a href="#mc">MC</a> · <a href="#td">TD</a> · <a href="#dp-mc-td">DP/MC/TD</a> · <a href="#batch">Batch</a> · <a href="#n-step">n-step</a> · <a href="#lambda-return">λ-return</a> · <a href="#sarsa-qlearning">SARSA/Q-learning</a> · <a href="#equation-decoder">Decoder</a>
+</nav>
+
+<h2 id="notation">Notation</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(S_t, A_t, R_{t+1}\)</td><td>State, action at time \(t\); the reward that <em>follows</em> \(A_t\)</td></tr>
+    <tr><td>\(O_t,\ H_t,\ S_t=f(H_t)\)</td><td>Observation, history, agent state built from history</td></tr>
+    <tr><td>\(\mathcal{S},\ \mathcal{S}^+,\ \mathcal{A}(s)\)</td><td>Nonterminal states, states incl. terminal, actions available in \(s\)</td></tr>
+    <tr><td>\(\pi(s)\) / \(\pi(a\mid s)\)</td><td>Deterministic / stochastic policy</td></tr>
+    <tr><td>\(G_t,\ T,\ \gamma\)</td><td>Return from \(t\); terminal time; discount</td></tr>
+    <tr><td>\(v_\pi, q_\pi, v_*, q_*\)</td><td>True value functions; \(V, Q\) (capital) are estimates/tables</td></tr>
+    <tr><td>\(V_k\)</td><td>Table after \(k\) synchronous sweeps</td></tr>
+    <tr><td>\(\alpha,\ \delta_t,\ U_t\)</td><td>Step size, TD error, generic update target</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="model">Model</h2>
+<div class="formula">
+  \[\mathcal{M}(s,a,r,s')\doteq\Pr\{S_{t+1}=s',R_{t+1}=r\mid S_t=s,A_t=a\}\]
+  \[\mathcal{T}(s,a,s')=\sum_r\mathcal{M}(s,a,r,s'),\qquad \mathcal{R}(s,a)=\sum_{s',r} r\,\mathcal{M}(s,a,r,s')=\sum_{s'}\mathcal{T}(s,a,s')\mathcal{R}(s,a,s')\]
+  <p class="note">Each \((s,a)\) row of \(\mathcal{M}\) or \(\mathcal{T}\) sums to 1. Markov: \(\Pr\{S_{t+1}\mid S_t,A_t,\text{history}\}=\Pr\{S_{t+1}\mid S_t,A_t\}\).</p>
+</div>
+
+<h2 id="reward-conventions">Reward conventions: where \(R\) goes</h2>
+<p>Exams switch conventions between years. The Bellman backup for a fixed deterministic policy in each:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Convention</th><th>Policy evaluation backup</th><th>Seen in</th></tr></thead>
+  <tbody>
+    <tr><td>\(R(s)\): reward for being in \(s\)</td><td>\(V(s)=R(s)+\gamma\sum_{s'}P(s'\mid s,\pi(s))V(s')\)</td><td>Fall 19</td></tr>
+    <tr><td>\(\mathcal{R}(s,a)\): expected reward</td><td>\(V(s)=\mathcal{R}(s,\pi(s))+\gamma\sum_{s'}\mathcal{T}(s,\pi(s),s')V(s')\)</td><td>Slides</td></tr>
+    <tr><td>\(R(s,a,s')\)</td><td>\(V(s)=\sum_{s'}P(s'\mid s,\pi(s))\,[R(s,\pi(s),s')+\gamma V(s')]\)</td><td>Spring 25</td></tr>
+    <tr><td>\(R(s')\): reward on entering \(s'\)</td><td>\(V(s)=\sum_{s'}P(s'\mid s,\pi(s))\,[R(s')+\gamma V(s')]\)</td><td>Spring 21, 23; slide grids</td></tr>
+  </tbody>
+</table></div>
+<p class="small">For VI replace \(\pi(s)\) by \(\max_a\). With \(R(s)\) the reward sits <strong>outside</strong> the max. Terminal states: value 0, no further reward. Entering one still pays its entry reward.</p>
+
+<h2 id="return">Return</h2>
+<div class="formula">
+  \[G_t\doteq R_{t+1}+\gamma R_{t+2}+\gamma^2R_{t+3}+\dots=\sum_{k=0}^{\infty}\gamma^kR_{t+k+1},\qquad G_t=R_{t+1}+\gamma G_{t+1},\qquad G_T=0\]
+  \[\text{constant } c \text{ forever: } \frac{c}{1-\gamma}\qquad |R|\le R_{\max}\Rightarrow |G_t|\le\frac{R_{\max}}{1-\gamma}\qquad \text{period-2 } (a,b,a,b,\dots):\ \frac{a+\gamma b}{1-\gamma^2}\]
+  <p class="note">Average reward: \(r(\pi)=\lim_{t\to\infty}\frac1t\mathbb{E}_\pi[R_1+\dots+R_t]\). It can rank policies differently from the discounted return (service example: 0.8 vs 1 average, but 1.6 vs 4/3 discounted at \(\gamma=0.5\)).</p>
+</div>
+
+<h2 id="values">Values</h2>
+<div class="formula">
+  \[v_\pi(s)\doteq\mathbb{E}_\pi[G_t\mid S_t=s],\qquad q_\pi(s,a)\doteq\mathbb{E}_\pi[G_t\mid S_t=s,A_t=a]\]
+  \[q_\pi(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_\pi(s'),\qquad v_\pi(s)=\sum_a\pi(a\mid s)q_\pi(s,a)\ \ (\text{det.: } v_\pi(s)=q_\pi(s,\pi(s)))\]
+  <p class="note">A return belongs to one trajectory. A value averages returns under a policy. \(q_\pi(s,a)\) = take \(a\) once, <em>then follow π</em>.</p>
+</div>
+
+<h2 id="bellman-expectation">Bellman expectation equations</h2>
+<div class="formula">
+  \[v_\pi(s)=\sum_a\pi(a\mid s)\sum_{s',r}\mathcal{M}(s,a,r,s')\,[r+\gamma v_\pi(s')]=\sum_a\pi(a\mid s)\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_\pi(s')\Big]\]
+  \[q_\pi(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\sum_{a'}\pi(a'\mid s')\,q_\pi(s',a')\]
+  \[\text{matrix form: } \mathbf{v}_\pi=\mathbf{r}_\pi+\gamma P_\pi\mathbf{v}_\pi\ \Rightarrow\ \mathbf{v}_\pi=(I-\gamma P_\pi)^{-1}\mathbf{r}_\pi\quad(\approx|\mathcal{S}|^3)\]
+</div>
+
+<h2 id="policy-evaluation">Iterative policy evaluation</h2>
+<div class="formula">
+  \[V_{k+1}(s)\leftarrow\sum_a\pi(a\mid s)\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V_k(s')\Big]\]
+  \[\max_s|V_{k+1}(s)-v_\pi(s)|\le\gamma\max_s|V_k(s)-v_\pi(s)|\quad\Rightarrow\quad\text{error after }k\text{ sweeps}\le\gamma^k\cdot\text{initial error}\]
+  <p class="note">Synchronous: every new entry uses the <strong>old</strong> table (two copies). From \(V_0=0\), \(V_k\) = expected discounted sum of the first \(k\) rewards. Cost per sweep \(\approx|\mathcal{S}|^2|\mathcal{A}|\) for a stochastic policy (\(|\mathcal{S}|^2\) for a deterministic one).</p>
+</div>
+
+<h2 id="optimality">Optimality</h2>
+<div class="formula">
+  \[v_*(s)=\max_\pi v_\pi(s),\quad q_*(s,a)=\max_\pi q_\pi(s,a),\quad v_*(s)=\max_a q_*(s,a)\]
+  \[v_*(s)=\max_a\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_*(s')\Big],\qquad q_*(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\max_{a'}q_*(s',a')\]
+  \[\pi_*(s)=\arg\max_a q_*(s,a)\]
+  <p class="note">A finite discounted MDP always has a deterministic optimal policy. The agent maximises over its action, and the environment's outcomes are still averaged.</p>
+</div>
+
+<h2 id="policy-improvement">Policy improvement</h2>
+<div class="formula">
+  \[\pi'(s)=\arg\max_a\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_\pi(s')\Big]=\arg\max_a q_\pi(s,a)\]
+  \[q_\pi(s,\pi'(s))\ge v_\pi(s)\ \ \forall s\quad\Rightarrow\quad v_{\pi'}(s)\ge v_\pi(s)\ \ \forall s\]
+  <p class="note">Greedy uses one-step lookahead <em>with \(v_\pi\)</em>, not the immediate reward alone.</p>
+</div>
+
+<h2 id="policy-iteration">Policy iteration</h2>
+<ol>
+  <li>Pick \(\pi_0\).</li>
+  <li><strong>Evaluate</strong> \(v_{\pi_k}\) (linear solve or sweeps) with the policy fixed.</li>
+  <li><strong>Improve</strong> greedily with the values fixed. Keep the current action if it ties for the max.</li>
+  <li>Stop when the policy is unchanged. Then \(v_\pi\) satisfies Bellman optimality, so \(\pi\) is optimal.</li>
+</ol>
+
+<h2 id="value-iteration">Value iteration</h2>
+<div class="formula">
+  \[V_{k+1}(s)\leftarrow\max_a\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V_k(s')\Big],\qquad\pi(s)=\arg\max_a\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V(s')\Big]\]
+  \[\text{Q-VI: } Q_{k+1}(s,a)\leftarrow\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\max_{a'}Q_k(s',a')\]
+  <p class="note">\(V_0=0\) incl. terminal. Synchronous. Terminal stays 0. Intermediate \(V_k\) need not be any policy's value, and the greedy policy usually settles before the values do. Greedy-from-\(Q\) needs no model; the Q-VI update does.</p>
+</div>
+
+<h2 id="pi-vs-vi">PI vs VI</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Situation</th><th>Favours</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Many actions per state</td><td>PI</td><td>Evaluation uses one action per state; all actions only at improvement</td></tr>
+    <tr><td>Many states</td><td>VI (or PI with few sweeps)</td><td>Exact solve \(\approx|\mathcal{S}|^3\); a sweep \(\approx|\mathcal{S}|^2|\mathcal{A}|\)</td></tr>
+    <tr><td>\(\gamma\) close to 1</td><td>PI</td><td>VI's error shrinks only by \(\gamma\) per sweep</td></tr>
+    <tr><td>Need certified optimal policy</td><td>PI</td><td>Stops at a stable policy</td></tr>
+  </tbody>
+</table></div>
+<p class="small">GPI: evaluation and improvement interleaved at any granularity. Asynchronous updates converge if every state keeps being updated.</p>
+
+<h2 id="mc">Monte Carlo prediction</h2>
+<div class="formula">
+  \[V(s)=\text{average of returns }G_t\text{ observed after visits to }s\quad(\text{first-visit: first per episode; every-visit: all})\]
+  \[N(s)\leftarrow N(s)+1,\qquad V(s)\leftarrow V(s)+\tfrac{1}{N(s)}\big[G_t-V(s)\big]\qquad\text{general: } V(S_t)\leftarrow V(S_t)+\alpha[U_t-V(S_t)]\]
+  <p class="note">Constant \(\alpha\) = recency weighting (good if non-stationary; order and initialisation matter). Robbins–Monro: \(\sum\alpha_n=\infty,\ \sum\alpha_n^2&lt;\infty\). For \(Q\), "first visit" is per <strong>(s, a) pair</strong>. Needs terminating episodes. The target is unbiased but has high variance.</p>
+</div>
+
+<h2 id="td">TD(0)</h2>
+<div class="formula">
+  \[U_t=R_{t+1}+\gamma V(S_{t+1}),\qquad\delta_t=R_{t+1}+\gamma V(S_{t+1})-V(S_t),\qquad V(S_t)\leftarrow V(S_t)+\alpha\delta_t\]
+  \[\text{Q version (prediction): } Q(S_t,A_t)\leftarrow Q(S_t,A_t)+\alpha\big[R_{t+1}+\gamma Q(S_{t+1},A_{t+1})-Q(S_t,A_t)\big]\]
+  \[\text{target bias: }\ \mathbb{E}_\pi[R_{t+1}+\gamma V(S_{t+1})\mid S_t=s]-v_\pi(s)=\gamma\,\mathbb{E}_\pi[V(S_{t+1})-v_\pi(S_{t+1})\mid S_t=s]\]
+  <p class="note">Update after every transition, in time order, using the <em>current</em> table. \(V(\text{terminal})=0\). MSE = variance + bias².</p>
+</div>
+
+<h2 id="dp-mc-td">DP vs MC vs TD</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th>Samples?</th><th>Bootstraps?</th><th>Needs model?</th><th>Earliest update</th></tr></thead>
+  <tbody>
+    <tr><td>DP expected backup</td><td>No</td><td>Yes</td><td>Yes</td><td>Any time (sweeps)</td></tr>
+    <tr><td>Monte Carlo</td><td>Yes</td><td>No</td><td>No</td><td>Episode end</td></tr>
+    <tr><td>TD(0)</td><td>Yes</td><td>Yes</td><td>No</td><td>Next transition</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="batch">Batch updates</h2>
+<p>Fixed data, repeated passes: hold \(V\) fixed while computing every increment \(\alpha[U_t-V(S_t)]\), sum them per state, then apply. <strong>Batch MC</strong> converges to the average observed return per state. <strong>Batch TD(0)</strong> converges to the values of the empirical (maximum-likelihood) Markov model, the certainty-equivalence estimate. Example 6.4: \(V(B)=0.75\) for both, \(V(A)=0\) (MC) vs \(0.75\) (TD).</p>
+
+<h2 id="n-step">n-step TD</h2>
+<div class="formula">
+  \[G_{t:t+n}=\sum_{i=1}^{n}\gamma^{i-1}R_{t+i}+\gamma^nV(S_{t+n})\ \ \text{if } t+n&lt;T,\qquad G_{t:t+n}=G_t\ \ \text{if } t+n\ge T\]
+  \[V(S_t)\leftarrow V(S_t)+\alpha\big[G_{t:t+n}-V(S_t)\big]\quad\text{once the target is available}\]
+  <p class="note">Wait \(n\) transitions or until termination. At termination, finish the remaining visits in time order. \(n=1\) is TD(0), and \(n\ge T-t\) is MC.</p>
+</div>
+
+<h2 id="lambda-return">λ-return (finite episode)</h2>
+<div class="formula">
+  \[G_t^\lambda=(1-\lambda)\sum_{n=1}^{T-t-1}\lambda^{n-1}G_{t:t+n}+\lambda^{T-t-1}G_t\]
+  <p class="note">Weights \(1-\lambda,\ (1-\lambda)\lambda,\ \dots\), and the complete return gets <strong>all the remaining weight</strong> \(\lambda^{T-t-1}\). The weights sum to 1. \(\lambda=0\) gives TD(0) and \(\lambda=1\) gives MC.</p>
+</div>
+
+<h2 id="sarsa-qlearning">SARSA &amp; Q-learning <span class="tag bonus" style="font-size:.6rem;font-style:normal;vertical-align:middle">bonus</span></h2>
+<div class="formula">
+  \[\text{SARSA (on-policy): } Q(S,A)\leftarrow Q(S,A)+\alpha\big[R+\gamma Q(S',A')-Q(S,A)\big]\]
+  \[\text{Q-learning (off-policy): } Q(S,A)\leftarrow Q(S,A)+\alpha\big[R+\gamma\max_{a'}Q(S',a')-Q(S,A)\big]\]
+  <p class="note">\(A'\) = the next action actually taken, even if it isn't greedy. \(Q(\text{terminal},\cdot)=0\). Use the current table, including updates made earlier in the same episode. ε-greedy: random action with probability ε, otherwise greedy.</p>
+</div>
+
+<h2 id="equation-decoder">Decoding the exam's unlabelled equation sheet</h2>
+<p>Spring 25 printed these “without semantics on purpose”. Read the clues: a <strong>\(\max\)</strong> means optimality or VI, a <strong>subscript \(k\)</strong> means an iterative sweep, <strong>\(\pi(s)\) inside</strong> means a fixed policy, <strong>\(\leftarrow\) with \(\alpha\)</strong> means learning from samples, and <strong>\(\max\) inside a sample target</strong> means Q-learning.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Equation (exam notation)</th><th>What it is / when to use it</th></tr></thead>
+  <tbody>
+    <tr><td>\(V^\pi(s)=\mathbb{E}_\pi[\sum_t\gamma^tr_t]\)</td><td>Definition of value. Use when the answer is obvious (all rewards 0 ⇒ \(V=0\)).</td></tr>
+    <tr><td>\(V^\pi(s)=\sum_{s'}P(s'\mid s,\pi(s))(R+\gamma V^\pi(s'))\)</td><td>Bellman expectation, fixed deterministic π. Write one per state and solve the <strong>linear system</strong> (exact PE).</td></tr>
+    <tr><td>\(Q^\pi(s,a)=\sum_{s'}P(s'\mid s,a)(R+\gamma V^\pi(s'))\)</td><td>Score of trying \(a\) once, then following π. Used in policy improvement.</td></tr>
+    <tr><td>\(V(s)=\max_aQ^\pi(s,a)\)</td><td>Value of acting greedily for one step w.r.t. π. With \(Q^*\) it is \(v_*=\max_a q_*\).</td></tr>
+    <tr><td>\(V^*(s)=\max_a\sum_{s'}P(\dots)(R+\gamma V^*(s'))\)</td><td>Bellman <strong>optimality</strong> equation (a fixed point, not an algorithm).</td></tr>
+    <tr><td>\(\pi^*(s)=\arg\max_a\sum_{s'}P(\dots)(R+\gamma V^*(s'))\)</td><td>Extract the optimal policy from \(V^*\). Needs the model.</td></tr>
+    <tr><td>\(Q^*(s,a)=\sum_{s'}P(\dots)(R+\gamma V^*(s'))\)</td><td>\(q_*\) from \(v_*\).</td></tr>
+    <tr><td>\(\pi^*(s)=\arg\max_aQ^*(s,a)\)</td><td>Extract the policy from \(Q^*\). No model needed.</td></tr>
+    <tr><td>\(V_{k+1}(s)=\max_a\sum_{s'}P(\dots)(R+\gamma V_k(s'))\)</td><td><strong>Value iteration</strong> sweep.</td></tr>
+    <tr><td>\(V^\pi_{k+1}(s)=\sum_{s'}P(s'\mid s,\pi(s))(R+\gamma V^\pi_k(s'))\)</td><td><strong>Iterative policy evaluation</strong> sweep.</td></tr>
+    <tr><td>\(Q^\pi_{k+1}(s,a)=\sum_{s'}P(s'\mid s,a)(R+\gamma V^\pi_k(s'))\)</td><td>Action scores from the current table. Used to compare actions.</td></tr>
+    <tr><td>\(\pi_{k+1}(s)=\arg\max_a\sum_{s'}P(\dots)(R+\gamma V^{\pi_k}(s'))\)</td><td><strong>Policy improvement</strong> step of PI (or extraction after VI).</td></tr>
+    <tr><td>\(V(s)\leftarrow V(s)+\alpha(r+\gamma V(s')-V(s))\)</td><td><strong>TD(0)</strong> prediction.</td></tr>
+    <tr><td>\(Q(s,a)\leftarrow Q(s,a)+\alpha(r+\gamma\max_{a'}Q(s',a')-Q(s,a))\)</td><td><strong>Q-learning</strong> (bonus). SARSA would use \(Q(s',a')\) without the max.</td></tr>
+    <tr><td>\(\hat V(s)=w^\top f(s)\), \(w\leftarrow w+\alpha(\dots)f(s)\)</td><td>Linear function approximation. Not in the Fall 2026 MT1 slides.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>Top traps, compressed</h2>
+<ol class="catches">
+  <li>Synchronous sweeps: compute every new value from the <em>old</em> table.</li>
+  <li>Check the reward convention before writing the first line. \(R(s)\) goes outside the sum and outside the max.</li>
+  <li>Blocked moves keep you in place <em>and</em> still cost the living reward.</li>
+  <li>Terminal value 0. Nothing after termination, but the entry reward counts.</li>
+  <li>\(V_0\) may be given non-zero, so use it.</li>
+  <li>Greedy uses \(\mathcal{R}+\gamma\sum\mathcal{T}V\), not the immediate reward alone.</li>
+  <li>For MC on Q: first visit of the <em>pair</em>. Compute returns backwards.</li>
+  <li>TD/SARSA/Q-learning: update in time order and reuse values changed earlier in the same episode.</li>
+  <li>λ-return: the final complete return gets weight \(\lambda^{T-t-1}\).</li>
+  <li>“Policy unchanged for one VI sweep” is evidence, not proof. Certify with evaluation plus an improvement check.</li>
+</ol>
+
+<nav class="lesson-nav">
+  <a href="../index.html">← Course index</a>
+  <span class="spacer"></span>
+  <a href="#notation">Back to top ↑</a>
+</nav>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L7 · TD(0) and MC vs TD</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0007">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 7 of 9</p>
+  <h1>TD(0) and MC vs TD</h1>
+  <p class="meta">≈ 14 min read · 14 questions · Slides 4 (Model-Free Prediction, pp. 11–28)</p>
+  <nav class="lesson-nav">
+    <a href="0006-monte-carlo-prediction.html">← Prev: Monte Carlo prediction</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0008-n-step-and-lambda-return.html">Next: n-step TD &amp; the λ-return →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#batch">Batch MC vs batch TD</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>TD update tables appear on every MT1.</strong> Spring 21 Q3c: TD prediction of Q-values over two episodes (16 pts). Spring 25 Q4b: TD(0) with linear features (beyond these slides, but the same target). Fall 19, Spring 23 and Spring 25 all had SARSA or Q-learning tables, which use exactly this mechanics with a different target (<a href="0009-bonus-sarsa-q-learning.html">bonus lesson</a>). Short-answer questions in the style of Spring 23 Q1c ask you to justify MC vs TD.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Must learning wait for the end?</h3>
+<p>Driving home (Sutton &amp; Barto Example 6.1, with rewards = elapsed minutes and \(\gamma=1\)): you leave the office predicting 30 minutes. At the car it's raining, 5 minutes have passed, and you now predict 35 more, for a total of 40. <strong>Monte Carlo</strong> waits until you're home (43 total) and then moves the office prediction 30 → 43. <strong>Temporal-difference (TD)</strong> learning updates right away at the car: the office prediction should have been “5 elapsed + 35 predicted” = 40, so with \(\alpha=1\) it moves 30 → 40. TD learns a guess from a guess.</p>
+
+<h3>A sampled Bellman target</h3>
+<p>Start from the Bellman expectation equation \(v_\pi(s)=\mathbb{E}_\pi[R_{t+1}+\gamma v_\pi(S_{t+1})\mid S_t=s]\). Replace the expectation with <em>one observed transition</em> and the unknown \(v_\pi\) with the <em>current estimate</em> \(V\). That gives the TD target \(U_t=R_{t+1}+\gamma V(S_{t+1})\). Compare it with the current estimate to get the <strong>TD error</strong> \(\delta_t\), and move a fraction \(\alpha\) of the way. This is the same update form as MC, with a different target.</p>
+<ul>
+  <li><strong>Sampling:</strong> use observed outcomes in place of a full expectation over \(\mathcal{T}\).</li>
+  <li><strong>Bootstrapping:</strong> use an existing value estimate inside the new target.</li>
+</ul>
+<p>TD(0) does both. The expected TD target is a Bellman backup of the <em>current</em> \(V\), which need not equal \(v_\pi\).</p>
+
+<h3>TD(0) prediction, step by step</h3>
+<ol>
+  <li>Fix \(\pi\) and \(\alpha\). Initialise the nonterminal \(V\). Set \(V(\text{terminal})=0\).</li>
+  <li>At each transition, take \(A_t\sim\pi\) and observe \(R_{t+1}\) and \(S_{t+1}\).</li>
+  <li>Form \(U_t=R_{t+1}+\gamma V(S_{t+1})\), reading the <em>current</em> table, which may include changes from earlier in this episode.</li>
+  <li>Update \(V(S_t)\leftarrow V(S_t)+\alpha[U_t-V(S_t)]\). Advance, and stop at a terminal state.</li>
+</ol>
+<p>TD updates after every transition. It doesn't need the episode to end, so it works for continuing tasks and online learning.</p>
+
+<h3>DP, MC and TD side by side</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th>Samples?</th><th>Bootstraps?</th><th>Needs model?</th><th>Earliest update</th><th>Target</th></tr></thead>
+  <tbody>
+    <tr><td>DP expected backup</td><td>No</td><td>Yes</td><td>Yes</td><td>Any time (sweeps)</td><td>Model-weighted reward + successor values</td></tr>
+    <tr><td>MC</td><td>Yes</td><td>No</td><td>No</td><td>Episode end</td><td>Complete observed return \(G_t\)</td></tr>
+    <tr><td>TD(0)</td><td>Yes</td><td>Yes</td><td>No</td><td>Next transition</td><td>\(R_{t+1}+\gamma V(S_{t+1})\)</td></tr>
+  </tbody>
+  <caption>Slides 4, p. 17. DP is “breadth” (all successors, one step), MC is “depth” (one path to the end), and TD is one sampled step.</caption>
+</table></div>
+
+<h3>Bias and variance of a target</h3>
+<p>Repeat the sampling experiment at one state while holding the table fixed. <strong>Bias</strong> = mean target − true value. <strong>Variance</strong> = spread of the targets around their own mean. <strong>MSE = variance + bias²</strong>.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Equally likely targets (true value 1.0)</th><th class="num">Mean</th><th class="num">Bias</th><th class="num">Variance</th></tr></thead>
+  <tbody>
+    <tr><td>0.0 or 2.0</td><td class="num">1.0</td><td class="num">0.0</td><td class="num">1.0</td></tr>
+    <tr><td>0.8 or 1.0</td><td class="num">0.9</td><td class="num">−0.1</td><td class="num">0.01</td></tr>
+  </tbody>
+  <caption>Slides 4, p. 22. The biased target has far lower MSE (0.02 vs 1.0).</caption>
+</table></div>
+<p>The MC target is <strong>unbiased</strong>: \(\mathbb{E}_\pi[G_t\mid S_t=s]=v_\pi(s)\). It samples the whole remaining episode, so its variance is often high. The TD target samples only one transition, so its variance is lower when the table is useful. But it can <strong>inherit error from the table</strong>:</p>
+\[\mathbb{E}_\pi[R_{t+1}+\gamma V(S_{t+1})\mid S_t=s]-v_\pi(s)=\gamma\,\mathbb{E}_\pi\big[V(S_{t+1})-v_\pi(S_{t+1})\mid S_t=s\big].\]
+<p>TD's target is unbiased only if the successor estimates are already correct.</p>
+
+<h3>Random walk (Example 6.2)</h3>
+<p>Five states A–E between two terminals. Start at C, move left or right with probability 0.5 each, \(\gamma=1\), reward +1 on entering the right terminal and 0 otherwise, and initial \(V=0.5\). The true values are \(1/6,2/6,3/6,4/6,5/6\). With these rewards a state's value equals its probability of exiting right, and from C that is 1/2 by symmetry. With TD(0) and \(\alpha=0.1\), every non-final step in the first episode has \(\delta=0+0.5-0.5=0\). Only the last transition changes anything. If the episode exits <em>left</em>, only \(V(A)\) changes: \(0.5+0.1(0-0.5)=0.45\).</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">TD(0) target, error and update</span>
+  \[U_t=R_{t+1}+\gamma V(S_{t+1}),\qquad \delta_t=R_{t+1}+\gamma V(S_{t+1})-V(S_t),\qquad V(S_t)\leftarrow V(S_t)+\alpha\,\delta_t\]
+  <p class="note">\(V(\text{terminal})=0\). The exam sheet writes it as \(V(s)\leftarrow V(s)+\alpha(r+\gamma V(s')-V(s))\).</p>
+</div>
+
+<div class="formula">
+  <span class="label">TD prediction of Q-values (fixed policy)</span>
+  \[Q(S_t,A_t)\leftarrow Q(S_t,A_t)+\alpha\big[R_{t+1}+\gamma Q(S_{t+1},A_{t+1})-Q(S_t,A_t)\big]\]
+  <p class="note">\(A_{t+1}\) is the action actually taken next in the episode. \(Q(\text{terminal},\cdot)=0\). This is the SARSA target (<a href="../reference/formula-sheet.html#sarsa-qlearning">sheet</a>).</p>
+</div>
+
+<div class="formula">
+  <span class="label">Bias, variance, MSE of a target \(U\) for true value \(v\)</span>
+  \[\text{bias}=\mathbb{E}[U]-v,\qquad \text{Var}=\mathbb{E}\big[(U-\mathbb{E}[U])^2\big],\qquad \text{MSE}=\mathbb{E}[(U-v)^2]=\text{Var}+\text{bias}^2\]
+</div>
+
+<div class="formula">
+  <span class="label">Batch update (one pass, table frozen)</span>
+  \[\Delta V(s)=\sum_{\text{visits } t \text{ to } s}\alpha\big[U_t-V(S_t)\big],\quad\text{apply all }\Delta V\text{ after the pass}\]
+  <p class="note"><a href="../reference/formula-sheet.html#td">TD</a> · <a href="../reference/formula-sheet.html#batch">batch</a> on the formula sheet.</p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: MC and TD on one episode</h2>
+<p>Episode \((1,1)\xrightarrow{-0.04}(1,1)\xrightarrow{-0.04}(1,2)\xrightarrow{+1}\text{goal}\) on the 2×2 grid under “always right”. Returns 0.19, 0.46, 1. Reset each method to \(V=0\), with \(\gamma=0.5\) and constant \(\alpha=0.5\) (slides 4, p. 15).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method / event</th><th class="num">Target \(U_t\)</th><th>Estimate changed</th><th class="num">Value after</th></tr></thead>
+  <tbody>
+    <tr><td>MC, first (1,1) visit</td><td class="num">0.19</td><td>\(V((1,1))\)</td><td class="num">0.095</td></tr>
+    <tr><td>MC, first (1,2) visit</td><td class="num">1</td><td>\(V((1,2))\)</td><td class="num">0.5</td></tr>
+    <tr><td>TD, \(t=0\)</td><td class="num">\(-0.04+0.5(0)=-0.04\)</td><td>\(V((1,1))\)</td><td class="num">−0.02</td></tr>
+    <tr><td>TD, \(t=1\)</td><td class="num">\(-0.04+0.5(0)=-0.04\)</td><td>\(V((1,1))\)</td><td class="num">−0.03</td></tr>
+    <tr><td>TD, \(t=2\)</td><td class="num">\(1+0.5(0)=1\)</td><td>\(V((1,2))\)</td><td class="num">0.5</td></tr>
+  </tbody>
+</table></div>
+<p>At \(t=1\) TD reads \(V((1,1))=-0.02\), the value it just wrote: \(-0.02+0.5(-0.04-(-0.02))=-0.03\). At \(t=1\) it also bootstraps from \(V((1,2))=0\), which is still untouched. So the goal reward reaches \((1,2)\) but not yet \((1,1)\). MC's complete return carries the +1 back to \((1,1)\) immediately. The model-based truth is \(\approx0.051\) and \(\approx0.836\). <em>Neither method is “right” after one episode</em>, and one episode can't rank them.</p>
+
+<h2 id="batch"><span class="num">4</span>Batch MC vs batch TD (Example 6.4)</h2>
+<p>In batch learning you have a fixed set of episodes and sweep through them repeatedly. In each pass you compute every increment with \(V\) <em>frozen</em>, sum them per state, apply them, and repeat until convergence. With \(\gamma=1\) and eight episodes:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th class="num">Count</th><th>Episode</th></tr></thead>
+  <tbody>
+    <tr><td class="num">1</td><td>\(A\xrightarrow{0}B\xrightarrow{0}\text{terminal}\)</td></tr>
+    <tr><td class="num">6</td><td>\(B\xrightarrow{1}\text{terminal}\)</td></tr>
+    <tr><td class="num">1</td><td>\(B\xrightarrow{0}\text{terminal}\)</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li>Both methods give \(V(B)=6/8=0.75\).</li>
+  <li><strong>Batch MC</strong> fits the observed returns. \(A\)'s only return was 0, so \(V(A)=0\).</li>
+  <li><strong>Batch TD</strong> fits the empirical Markov model. \(A\) always went to \(B\) with reward 0, so \(V(A)=0+V(B)=0.75\).</li>
+</ul>
+<p>TD's answer is the value of the maximum-likelihood model of the data. This is called <em>certainty equivalence</em>: TD shares \(B\)'s continuation estimate across every way of arriving at \(B\). That is reasonable exactly when the process is Markov, so that what happens after \(B\) doesn't depend on how you got there. MC makes no such assumption. It minimises error on the observed returns, but it uses \(B\)'s data only for \(B\).</p>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Order matters within an episode.</strong> TD reads the table as it stands, including updates made earlier in the same episode. A state visited twice is updated twice, and the second update starts from the new value.</li>
+  <li><strong>The target uses the next state's value, not the current one.</strong> \(R_{t+1}+\gamma V(S_{t+1})\), not \(\gamma V(S_t)\), and not \(R_t\). Use \(V(\text{terminal})=0\) on the last step.</li>
+  <li><strong>The expected TD target is a Bellman backup of the current \(V\),</strong> not \(v_\pi\). TD is biased whenever the successor estimates are wrong.</li>
+  <li><strong>A zero-initialised table changes slowly.</strong> On the first episode, often only the state just before a nonzero reward moves. In the random walk, a left exit changes only \(V(A)\).</li>
+  <li><strong>One episode ranks nothing.</strong> A fair comparison needs many runs, comparable tuning of \(\alpha\) for each method, and a stated budget (episodes or transitions). Slides 4, pp. 40–41.</li>
+  <li><strong>Batch mode freezes \(V\) during a pass.</strong> Compute all increments first, then apply them. This is unlike online TD, where each update is visible immediately.</li>
+  <li><strong>TD relies on the Markov property</strong> to share continuation estimates. MC avoids bootstrapping, but that does <em>not</em> fix partial observability.</li>
+  <li><strong>For Q-value TD, bootstrap from the pair actually taken next,</strong> \(Q(S_{t+1},A_{t+1})\). Not a max (that's Q-learning) and not \(V\). The last transition into terminal uses 0.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p>Slides <a href="../4%20-%20Model-Free%20Prediction.pdf">4 – Model-Free Prediction</a>, pp. 11–28 (pp. 18–19 on average reward are covered in <a href="0002-returns-and-values.html">Lesson 2</a>). For depth: Sutton &amp; Barto, <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=141">§6.1 TD Prediction</a> (p. 119, driving home), <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=146">§6.2 Advantages of TD</a> (p. 124, random walk) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=148">§6.3 Optimality of TD(0)</a> (p. 126, batch, Example 6.4). <a href="http://incompleteideas.net/book/RLbook2020.pdf">Online copy</a>. Video: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lecture 4</a>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude about anything unclear. A good drill is to ask it for a fresh 4-transition episode and do TD(0) and MC on it side by side.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 5/3).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which is the TD(0) target used to update \(V(S_t)\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">\(R_{t+1}+\gamma V(S_{t})\)</li>
+    <li data-key="b">\(R_{t}+\gamma V(S_{t+1})\)</li>
+    <li data-key="c">\(R_{t+1}+\gamma V(S_{t+1})\)</li>
+    <li data-key="d">\(R_{t+1}+\gamma G_{t+1}\)</li>
+  </ol>
+  <div class="solution"><p>One observed reward \(R_{t+1}\) (it arrives <em>after</em> \(A_t\)) plus the discounted current estimate of the next state. (d) equals \(G_t\), the MC target. (a) bootstraps from the wrong state. (b) uses the reward from the previous step.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>What does <em>bootstrapping</em> mean in this course?</p></div>
+  <ol class="opts">
+    <li data-key="a">Using a current value estimate inside a new update target</li>
+    <li data-key="b">Using one observed outcome in place of a full expectation</li>
+    <li data-key="c">Resampling the stored episodes with replacement to estimate their variance</li>
+    <li data-key="d">Initialising every value to zero before the very first update</li>
+  </ol>
+  <div class="solution"><p>Bootstrapping means the target contains an estimate, as in \(\gamma V(S_{t+1})\). (b) is <em>sampling</em>, the other axis. DP bootstraps without sampling, MC samples without bootstrapping, and TD does both. (c) is the statistics meaning of “bootstrap”, which is not this course's usage.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which method uses sampled experience but does <em>not</em> bootstrap?</p></div>
+  <ol class="opts">
+    <li data-key="a">Dynamic programming expected backups</li>
+    <li data-key="b">One-step temporal-difference TD(0) prediction</li>
+    <li data-key="c">Model-based value iteration sweeps</li>
+    <li data-key="d">Complete-return Monte Carlo prediction</li>
+  </ol>
+  <div class="solution"><p>MC's target is the observed return through termination, which is sampled and contains no estimate. DP and value iteration bootstrap from a model-weighted average (no sampling). TD(0) samples one step and bootstraps.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Define the TD error \(\delta_t\) and list the TD(0) prediction loop for one episode. What value do you use for a terminal next state?</p></div>
+  <div class="solution">
+    <p>\(\delta_t=R_{t+1}+\gamma V(S_{t+1})-V(S_t)\): target minus current estimate.</p>
+    <ol>
+      <li>Fix \(\pi\) and \(\alpha\). Initialise the nonterminal \(V\). \(V(\text{terminal})=0\).</li>
+      <li>At \(S_t\), take \(A_t\sim\pi\) and observe \(R_{t+1},S_{t+1}\).</li>
+      <li>\(V(S_t)\leftarrow V(S_t)+\alpha\,\delta_t\), using the table as it currently stands.</li>
+      <li>Move to \(S_{t+1}\). Stop if it is terminal.</li>
+    </ol>
+    <p>A terminal next state contributes \(0\), so the last target is just \(R_T\).</p>
+  </div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>\(V(s)=0.4\) and \(V(s')=0.8\). You observe \(s\xrightarrow{r=-0.1}s'\), with \(\gamma=0.9\) and \(\alpha=0.25\). Compute the TD error and the new \(V(s)\).</p></div>
+  <div class="answers">
+    <label>\(\delta\) = <input data-answer="0.22"></label>
+    <label>new \(V(s)\) = <input data-answer="0.455"></label>
+  </div>
+  <div class="solution">
+    <p>\(\delta=-0.1+0.9(0.8)-0.4=-0.1+0.72-0.4=0.22\).</p>
+    <p>\(V(s)\leftarrow0.4+0.25(0.22)=0.455\). Only \(V(s)\) changes. \(V(s')\) is read, not written.</p>
+  </div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p>Driving home. Rewards are elapsed minutes and \(\gamma=1\). Predictions are minutes <em>remaining</em>.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Situation</th><th class="num">Elapsed</th><th class="num">Predicted remaining</th></tr></thead>
+      <tbody>
+        <tr><td>Reach car; raining</td><td class="num">5</td><td class="num">35</td></tr>
+        <tr><td>Exit highway</td><td class="num">20</td><td class="num">15</td></tr>
+        <tr><td>Arrive home</td><td class="num">43</td><td class="num">0</td></tr>
+      </tbody>
+    </table></div>
+    <p>Consider the “reach car” prediction (35). Compute (a) its TD error when you reach the highway exit, (b) its TD update with \(\alpha=1\), (c) its TD update with \(\alpha=0.5\), and (d) its MC update with \(\alpha=1\).</p>
+  </div>
+  <div class="answers">
+    <label>(a) \(\delta\) = <input data-answer="-5"></label>
+    <label>(b) TD, \(\alpha=1\) = <input data-answer="30"></label>
+    <label>(c) TD, \(\alpha=0.5\) = <input data-answer="32.5"></label>
+    <label>(d) MC, \(\alpha=1\) = <input data-answer="38"></label>
+  </div>
+  <div class="solution">
+    <p>The reward between car and highway exit is \(20-5=15\) minutes. The TD target is \(15+V(\text{exit})=15+15=30\).</p>
+    <p>(a) \(\delta=30-35=-5\). (b) \(35+1(-5)=30\). (c) \(35+0.5(-5)=32.5\).</p>
+    <p>(d) MC waits for the actual remaining time from the car, \(43-5=38\). With \(\alpha=1\) the prediction becomes 38.</p>
+    <p>TD revises <em>downward</em> (the highway went well) before knowing the truck will delay you. MC revises upward once the real outcome is known.</p>
+  </div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Holding the table \(V\) fixed, the expected TD(0) target \(\mathbb{E}_\pi[R_{t+1}+\gamma V(S_{t+1})\mid S_t=s]\) equals:</p></div>
+  <ol class="opts">
+    <li data-key="a">the true value \(v_\pi(s)\) of the state</li>
+    <li data-key="b">a Bellman backup of the current table</li>
+    <li data-key="c">the complete Monte Carlo return from s</li>
+    <li data-key="d">the optimal value \(v_*(s)\) of the state</li>
+  </ol>
+  <div class="solution"><p>Averaging over \(\pi\) and the model gives \(\sum_a\pi(a\mid s)[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V(s')]=(B^\pi V)(s)\), one policy-evaluation sweep applied to the <em>current</em> \(V\). It equals \(v_\pi(s)\) only if \(V\) is already correct at the successors. Its bias is \(\gamma\,\mathbb{E}_\pi[V(S_{t+1})-v_\pi(S_{t+1})]\).</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p>Random walk A–E, \(\gamma=1\), +1 on entering the right terminal and 0 otherwise. Initial \(V=0.5\) for all nonterminals. TD(0) with \(\alpha=0.1\).</p>
+    <p>Episode 1: C → B → C → D → E → right terminal. Episode 2: C → D → E → right terminal.</p>
+  </div>
+  <div class="answers">
+    <label>\(V(E)\) after episode 1 = <input data-answer="0.55" data-tol="0.0005"></label>
+    <label>\(V(D)\) after episode 2 = <input data-answer="0.505" data-tol="0.0005"></label>
+    <label>\(V(E)\) after episode 2 = <input data-answer="0.595" data-tol="0.0005"></label>
+  </div>
+  <div class="solution">
+    <p><strong>Episode 1:</strong> every step before the last has \(\delta=0+0.5-0.5=0\), so nothing changes. Last step: \(V(E)\leftarrow0.5+0.1(1+0-0.5)=0.55\).</p>
+    <p><strong>Episode 2:</strong> C→D: \(\delta=0+0.5-0.5=0\). D→E: \(\delta=0+0.55-0.5=0.05\), so \(V(D)\leftarrow0.505\). E→right: \(\delta=1+0-0.55=0.45\), so \(V(E)\leftarrow0.55+0.045=0.595\).</p>
+    <p>Information propagates back one state per episode.</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p>States \(\{A,B,C\}\), \(\gamma=0.9\), \(\alpha=0.5\). Initial table: \(V(A)=0.5\), \(V(B)=0\), \(V(C)=1\), terminal 0. One episode:</p>
+    <p>\(A\xrightarrow{+1}B\xrightarrow{0}A\xrightarrow{-1}C\xrightarrow{+2}\text{terminal}\)</p>
+    <p>Apply TD(0) after each transition and fill in the table. Show your work.</p>
+  </div>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Transition</th><th>Updated</th><th>Target \(U_t\)</th><th>Value after update</th></tr></thead>
+    <tbody>
+      <tr><td>T1</td><td>\(V(A)\)</td><td><input data-answer="1"></td><td><input data-answer="0.75"></td></tr>
+      <tr><td>T2</td><td>\(V(B)\)</td><td><input data-answer="0.675"></td><td><input data-answer="0.3375"></td></tr>
+      <tr><td>T3</td><td>\(V(A)\)</td><td><input data-answer="-0.1"></td><td><input data-answer="0.325"></td></tr>
+      <tr><td>T4</td><td>\(V(C)\)</td><td><input data-answer="2"></td><td><input data-answer="1.5"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>T1: \(U=1+0.9V(B)=1+0=1\). \(V(A)\leftarrow0.5+0.5(1-0.5)=0.75\).</p>
+    <p>T2: \(U=0+0.9V(A)=0.9(0.75)=0.675\). This uses the <em>updated</em> \(V(A)\). \(V(B)\leftarrow0+0.5(0.675)=0.3375\).</p>
+    <p>T3: \(U=-1+0.9V(C)=-1+0.9=-0.1\). \(V(A)\leftarrow0.75+0.5(-0.1-0.75)=0.325\).</p>
+    <p>T4: \(U=2+0.9(0)=2\). \(V(C)\leftarrow1+0.5(2-1)=1.5\).</p>
+    <p>Final: \(V(A)=0.325\), \(V(B)=0.3375\), \(V(C)=1.5\). If you used the old \(V(A)=0.5\) at T2, you'd get \(V(B)=0.225\). That is the classic slip.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same episode and same initial table as Q9, but now use <strong>first-visit constant-\(\alpha\) MC</strong> (\(\alpha=0.5\), \(\gamma=0.9\)). Give the final values.</p></div>
+  <div class="answers">
+    <label>\(V(A)\) = <input data-answer="1.074"></label>
+    <label>\(V(B)\) = <input data-answer="0.36"></label>
+    <label>\(V(C)\) = <input data-answer="1.5"></label>
+  </div>
+  <div class="solution">
+    <p>Returns backwards: \(G_3=2\) (C). \(G_2=-1+0.9(2)=0.8\) (A). \(G_1=0+0.9(0.8)=0.72\) (B). \(G_0=1+0.9(0.72)=1.648\) (A).</p>
+    <p>First visits only: \(V(A)\leftarrow0.5+0.5(1.648-0.5)=1.074\). \(V(B)\leftarrow0+0.5(0.72)=0.36\). \(V(C)\leftarrow1+0.5(2-1)=1.5\).</p>
+    <p>Compare with TD: \(V(A)=0.325\) vs 1.074. TD's second update pulled \(A\) toward \(-1+0.9V(C)\), where \(V(C)\) was the old estimate 1. MC used the real outcome \(G_0\), which includes the +1 at the start. Same data, different targets and schedules.</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A state's true value is 1.2. Target 1 is equally likely to be 0.6 or 1.4. Target 2 is equally likely to be 0.2 or 2.2. Compute the quantities below. Which target looks more like TD's and which like MC's?</p></div>
+  <div class="answers">
+    <label>bias of target 1 = <input data-answer="-0.2"></label>
+    <label>variance of target 1 = <input data-answer="0.16"></label>
+    <label>MSE of target 1 = <input data-answer="0.2"></label>
+    <label>MSE of target 2 = <input data-answer="1"></label>
+  </div>
+  <div class="solution">
+    <p>Target 1: mean \(1.0\), bias \(1.0-1.2=-0.2\), variance \(\tfrac12[(0.6-1)^2+(1.4-1)^2]=0.16\), MSE \(=0.16+0.04=0.2\). Check: \(\tfrac12[(0.6-1.2)^2+(1.4-1.2)^2]=\tfrac12(0.36+0.04)=0.2\). ✓</p>
+    <p>Target 2: mean 1.2, bias 0, variance \(\tfrac12(1+1)=1\), MSE 1.</p>
+    <p>Target 1 is TD-like: biased by an imperfect table, but low spread. Target 2 is MC-like: unbiased but noisy. Here the biased target has the lower MSE, which is why TD often learns faster. It is not guaranteed, though, because a bad table means large bias.</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p>States \(A\), \(B\), \(\gamma=1\), terminal value 0. A fixed batch of seven episodes:</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th class="num">Count</th><th>Episode</th></tr></thead>
+      <tbody>
+        <tr><td class="num">2</td><td>\(A\xrightarrow{+1}B\xrightarrow{0}\text{terminal}\)</td></tr>
+        <tr><td class="num">1</td><td>\(A\xrightarrow{-1}\text{terminal}\)</td></tr>
+        <tr><td class="num">3</td><td>\(B\xrightarrow{+4}\text{terminal}\)</td></tr>
+        <tr><td class="num">1</td><td>\(B\xrightarrow{0}\text{terminal}\)</td></tr>
+      </tbody>
+    </table></div>
+    <p>What values do batch MC and batch TD(0) converge to?</p>
+  </div>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th></th><th>\(V(A)\)</th><th>\(V(B)\)</th></tr></thead>
+    <tbody>
+      <tr><td>Batch MC</td><td><input data-answer="1/3"></td><td><input data-answer="2"></td></tr>
+      <tr><td>Batch TD</td><td><input data-answer="5/3"></td><td><input data-answer="2"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p><strong>B</strong> has six observed returns: 0, 0 (from the two A-episodes), 4, 4, 4, 0. Their mean is \(12/6=2\). Every B-transition goes straight to terminal, so TD agrees: \(V(B)=2\).</p>
+    <p><strong>Batch MC at A:</strong> returns \(1+0=1\) (twice) and \(-1\), so \(V(A)=(1+1-1)/3=1/3\).</p>
+    <p><strong>Batch TD at A</strong> is the value of the empirical model. \(A\to B\) w.p. \(2/3\) with reward 1, and \(A\to\text{terminal}\) w.p. \(1/3\) with reward \(-1\). So \(V(A)=\tfrac23(1+V(B))+\tfrac13(-1+0)=\tfrac23(3)-\tfrac13=5/3\).</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In Q12, batch MC says \(V(A)=1/3\) and batch TD says \(V(A)=5/3\). Explain what each method is fitting. When is TD's answer the better prediction for future episodes, and when might MC's be?</p></div>
+  <div class="solution">
+    <p><strong>MC</strong> minimises squared error on the <em>observed returns from A</em>. Only two A-episodes passed through B, and in both of them B happened to pay 0.</p>
+    <p><strong>TD</strong> fits the maximum-likelihood Markov model of all transitions (certainty equivalence) and reuses B's six outcomes, mean 2, for arrivals from A.</p>
+    <p>If the process is <strong>Markov</strong> (B's future doesn't depend on whether you came from A), TD uses more of the data and should predict better. If it is <strong>not</strong> Markov (say, arriving at B from A really does lead to worse outcomes), sharing B's estimate is wrong, and MC, which doesn't bootstrap, avoids that error. MC still doesn't fix partial observability, though.</p>
+  </div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 21 Q3c.</em> States \(\{A,B\}\), actions \(\{x,y\}\), \(\gamma=0.5\), \(\alpha=0.5\), all \(Q=0\) initially, terminal value 0. Apply TD Q-value prediction, \(Q(s,a)\leftarrow Q(s,a)+\alpha[r+\gamma Q(s',a')-Q(s,a)]\), where \(a'\) is the next action actually taken, using both episodes in order.</p>
+    <p>E1: \((A,x,+2)\to(B,y,-1)\to(A,x,+1)\to\) terminate<br>
+    E2: \((B,x,+3)\to(A,y,-2)\to(B,y,+4)\to\) terminate</p>
+  </div>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Episode, transition</th><th>Updated</th><th>Value after update</th></tr></thead>
+    <tbody>
+      <tr><td>E1 T1</td><td>\(Q(A,x)\)</td><td><input data-answer="1"></td></tr>
+      <tr><td>E1 T2</td><td>\(Q(B,y)\)</td><td><input data-answer="-0.25"></td></tr>
+      <tr><td>E1 T3</td><td>\(Q(A,x)\)</td><td><input data-answer="1"></td></tr>
+      <tr><td>E2 T1</td><td>\(Q(B,x)\)</td><td><input data-answer="1.5"></td></tr>
+      <tr><td>E2 T2</td><td>\(Q(A,y)\)</td><td><input data-answer="-1.0625"></td></tr>
+      <tr><td>E2 T3</td><td>\(Q(B,y)\)</td><td><input data-answer="1.875"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>E1T1: next pair \((B,y)\), \(Q=0\). \(Q(A,x)\leftarrow0+0.5(2+0.5\cdot0-0)=1\).</p>
+    <p>E1T2: next pair \((A,x)\), now 1. \(Q(B,y)\leftarrow0+0.5(-1+0.5\cdot1-0)=-0.25\).</p>
+    <p>E1T3: next is terminal. \(Q(A,x)\leftarrow1+0.5(1+0-1)=1\). The target equals the estimate, so there is no change.</p>
+    <p>E2T1: next pair \((A,y)\), 0. \(Q(B,x)\leftarrow0+0.5(3+0-0)=1.5\).</p>
+    <p>E2T2: next pair \((B,y)=-0.25\). \(Q(A,y)\leftarrow0+0.5(-2+0.5(-0.25)-0)=0.5(-2.125)=-1.0625\).</p>
+    <p>E2T3: next is terminal. \(Q(B,y)\leftarrow-0.25+0.5(4+0-(-0.25))=-0.25+2.125=1.875\).</p>
+    <p>Final: \(Q(A,x)=1\), \(Q(A,y)=-1.0625\), \(Q(B,x)=1.5\), \(Q(B,y)=1.875\).</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0006-monte-carlo-prediction.html">← Prev: Monte Carlo prediction</a>
+  <a href="../index.html">Course index</a>
+  <a href="../reference/formula-sheet.html">Formula sheet</a>
+  <span class="spacer"></span>
+  <a href="0008-n-step-and-lambda-return.html">Next: n-step TD &amp; the λ-return →</a>
+</nav>
+
+</main>
+</body>
+</html>

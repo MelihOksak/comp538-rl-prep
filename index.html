@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL Midterm 1 Prep</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="assets/quiz.js"></script>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 Reinforcement Learning · Fall 2026</p>
+  <h1>Midterm 1 prep</h1>
+  <p class="meta">Nine short lessons covering slides 1–4, in the style of past first midterms.</p>
+  <nav class="lesson-nav">
+    <a href="lessons/0001-mdp-formulation.html">Start with Lesson 1 →</a>
+    <span class="spacer"></span>
+    <a href="reference/formula-sheet.html">Formula sheet &amp; traps</a>
+  </nav>
+</header>
+
+<p class="lede">Each lesson takes 10–15 minutes to read: a summary, the formulae, a worked example from the slides, and the catches that cost points. Then come 12–14 questions, from recall to exam-level computation.</p>
+
+<div class="box radar">
+  <span class="label">What MT1 looks like</span>
+  <p><strong>Q1</strong> open-ended MDP modelling · <strong>Q2</strong> dynamic programming by hand (two sweeps of policy evaluation, two of value iteration, policy extraction, sometimes an exact linear solve) · <strong>Q3</strong> model-free prediction (first- vs every-visit MC, often on Q-values) plus a TD / SARSA / Q-learning update table. Spring 25 was closed book with an unlabelled equation sheet: see the <a href="reference/formula-sheet.html#equation-decoder">decoder</a>.</p>
+</div>
+
+<h2>Lessons</h2>
+<ol class="lesson-list">
+  <li data-lesson="0001"><span class="n">1</span><a class="t" href="lessons/0001-mdp-formulation.html">Turning a problem into an MDP</a><span class="p"></span><span class="d">States, actions, model, rewards, Markov property, episodic/continuing, stationarity, DP vs RL, MC vs TD. Exam Q1.</span></li>
+  <li data-lesson="0002"><span class="n">2</span><a class="t" href="lessons/0002-returns-and-values.html">Returns, discounting &amp; value functions</a><span class="p"></span><span class="d">\(G_t\), discounting, terminal vs continuing, \(v_\pi\) and \(q_\pi\), average reward.</span></li>
+  <li data-lesson="0003"><span class="n">3</span><a class="t" href="lessons/0003-bellman-expectation-policy-evaluation.html">Bellman expectation &amp; policy evaluation</a><span class="p"></span><span class="d">Bellman equations, exact linear solve, iterative sweeps, reward conventions. Exam Q2.</span></li>
+  <li data-lesson="0004"><span class="n">4</span><a class="t" href="lessons/0004-optimality-policy-iteration.html">Optimality, policy improvement &amp; policy iteration</a><span class="p"></span><span class="d">\(v_*\), \(q_*\), greedy improvement, the improvement theorem, PI by hand.</span></li>
+  <li data-lesson="0005"><span class="n">5</span><a class="t" href="lessons/0005-value-iteration.html">Value iteration &amp; choosing a planner</a><span class="p"></span><span class="d">VI sweeps, policy extraction, Q-VI, PI vs VI, GPI. Exam Q2.</span></li>
+  <li data-lesson="0006"><span class="n">6</span><a class="t" href="lessons/0006-monte-carlo-prediction.html">Monte Carlo prediction</a><span class="p"></span><span class="d">First- vs every-visit, incremental means, constant α, Q-value MC. Exam Q3.</span></li>
+  <li data-lesson="0007"><span class="n">7</span><a class="t" href="lessons/0007-td-learning.html">TD(0) and MC vs TD</a><span class="p"></span><span class="d">TD target and error, bootstrapping, bias/variance, batch MC vs TD, TD on Q-values.</span></li>
+  <li data-lesson="0008"><span class="n">8</span><a class="t" href="lessons/0008-n-step-and-lambda-return.html">n-step TD &amp; the λ-return</a><span class="p"></span><span class="d">n-step targets and timing, λ-return weights, comparing methods fairly.</span></li>
+  <li data-lesson="0009"><span class="n">9</span><a class="t" href="lessons/0009-bonus-sarsa-q-learning.html">Bonus: SARSA &amp; Q-learning</a><span class="p"></span><span class="d">Beyond the slides, but every past MT1 had one of these update tables.</span></li>
+</ol>
+
+<h2>Seven-day plan</h2>
+<p>Two lessons a day, then past papers under exam conditions. Start each day by redoing the questions you got wrong the day before, <em>without</em> looking at the solutions first. Spaced retrieval is what makes it stick.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Day</th><th>New material</th><th>Review / practice</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Lessons 1, 2</td><td>—</td></tr>
+    <tr><td>2</td><td>Lessons 3, 4</td><td>Missed questions from 1–2</td></tr>
+    <tr><td>3</td><td>Lessons 5, 6</td><td>Missed questions from 3–4</td></tr>
+    <tr><td>4</td><td>Lessons 7, 8</td><td>Missed questions from 5–6</td></tr>
+    <tr><td>5</td><td>Lesson 9 (bonus)</td><td><a href="Previous%20Exams-20261031/Spring25_IntroToRL_MT1_Solutions.pdf">Spring 25 MT1</a>, timed (120 min), closed book. Mark it against the solutions.</td></tr>
+    <tr><td>6</td><td>—</td><td><a href="Previous%20Exams-20261031/Spring23_IntroToRL_MT1_Solutions.pdf">Spring 23 MT1</a> Q1–3 and <a href="Previous%20Exams-20261031/Spring21_IntroToRL_MT1_Solutions.pdf">Spring 21 MT1</a>. Redo every question you missed in any lesson.</td></tr>
+    <tr><td>7</td><td>—</td><td>Formula sheet and catches only. <a href="Previous%20Exams-20261031/Fall19_IntroToRL_MT1_Solutions.pdf">Fall 19 MT1</a> Q1, Q2a–b, Q3 lightly. Sleep.</td></tr>
+  </tbody>
+</table></div>
+<p class="small muted">Skip in past papers (not in the Fall 2026 slides): eligibility traces (Fall 19 Q2c–d), function approximation (Spring 23 Q4, Spring 25 Q4), REINFORCE (Spring 23 Q5).</p>
+
+<h2>Reference</h2>
+<ul>
+  <li><a href="reference/formula-sheet.html">Formula sheet &amp; traps</a>: every equation, the reward-convention table, and the exam equation decoder.</li>
+  <li>Slides: <a href="1%20-%20Introduction.pdf">1 Introduction</a> · <a href="2%20-%20Markov%20Decision%20Processes.pdf">2 MDPs</a> · <a href="3%20-%20Bellman%20Equations%20and%20Dynamic%20Programming.pdf">3 Bellman &amp; DP</a> · <a href="4%20-%20Model-Free%20Prediction.pdf">4 Model-free prediction</a></li>
+  <li>Textbook: <a href="http://incompleteideas.net/book/RLbook2020.pdf">Sutton &amp; Barto, 2nd ed.</a> (PDF page = book page + 22)</li>
+</ul>
+
+<div class="box ask">
+  <span class="label">Your teacher is one message away</span>
+  <p>Stuck on a question, unsure whether your modelling answer would get full marks, or want more practice on one topic? Ask Claude. It can grade your written answers, generate fresh problems, or put together a mixed mock exam.</p>
+</div>
+
+</main>
+</body>
+</html>

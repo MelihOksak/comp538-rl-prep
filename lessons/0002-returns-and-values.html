@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L2 · Returns &amp; Values</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0002">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 2 of 9</p>
+  <h1>Returns, discounting &amp; value functions</h1>
+  <p class="meta">≈ 12 min read · 14 questions · Slides 2 (MDPs, pp. 13–22) and 4 (Model-Free Prediction, pp. 18–19)</p>
+  <nav class="lesson-nav">
+    <a href="0001-mdp-formulation.html">← Prev: Turning a problem into an MDP</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0003-bellman-expectation-policy-evaluation.html">Next: Bellman expectation →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked examples</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p>Returns are rarely a question of their own, but <strong>every Monte Carlo question starts by computing \(G_t\) backwards</strong> (Fall 19 Q2, Spring 21 Q3, Spring 23 Q3, Spring 25 Q3), so a slip here costs points everywhere. Direct hits: <em>Spring 25 Q2a</em> (value of “always slow” by definition, 2 pts) and <em>Spring 21 Q2a</em> (\(V^*\) of a deterministic grid with \(\gamma=1\): add up the path's rewards). Value definitions also appear unlabelled on the Spring 25 equation sheet.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Three different objects</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Object</th><th>What it is</th><th>Belongs to</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Reward</strong> \(R_{t+1}\)</td><td>Immediate scalar feedback after one action</td><td>One transition</td></tr>
+    <tr><td><strong>Return</strong> \(G_t\)</td><td>(Discounted) sum of the rewards <em>still to come</em> from time \(t\)</td><td>One trajectory, one time step</td></tr>
+    <tr><td><strong>Value</strong> \(v_\pi(s)\), \(q_\pi(s,a)\)</td><td>Expected return when starting from \(s\) (or \(s,a\)) and following \(\pi\)</td><td>A policy (it averages over all trajectories)</td></tr>
+  </tbody>
+</table></div>
+<p>Recharging the robot earns 0 reward right now but changes what can happen next. Rewards alone can't capture that. Returns can, and values average returns so we can compare decisions.</p>
+
+<h3>The discounted return</h3>
+<p>Given a trajectory \(\dots,S_t,A_t,R_{t+1},S_{t+1},A_{t+1},R_{t+2},\dots\) the return from time \(t\) weights later rewards by powers of the discount factor \(\gamma\in[0,1]\): weights \(1,\gamma,\gamma^2,\dots\) With \(\gamma=0.5\) that is \(1, 0.5, 0.25,\dots\) A small \(\gamma\) makes the agent <strong>myopic</strong> (\(\gamma=0\): only the next reward counts). A \(\gamma\) near 1 makes it <strong>far-sighted</strong>. Discounting also keeps infinite sums finite: with \(|R|\le R_{\max}\) and \(\gamma&lt;1\), \(|G_t|\le R_{\max}/(1-\gamma)\).</p>
+<p>The recursion \(G_t=R_{t+1}+\gamma G_{t+1}\) is the single most useful identity in the course. It's how you compute returns by hand, and it's the seed of every Bellman equation.</p>
+
+<h3>Episodic returns: compute backwards</h3>
+<p>A terminal state behaves like a self-loop that pays 0 forever, so if the episode ends at time \(T\), \(G_T=0\). Work backwards: \(G_{T-1}=R_T\), \(G_{T-2}=R_{T-1}+\gamma G_{T-1}\), and so on. The reward <em>on</em> the transition into the terminal state counts. Nothing after it does.</p>
+
+<h3>Continuing returns: the tail</h3>
+<p>If the task never ends, an observed excerpt only gives a <em>partial</em> sum. The rest is a discounted tail: \(G_0=\sum_{k=0}^{n-1}\gamma^kR_{k+1}+\gamma^nG_n\). You can't know \(G_n\) from the excerpt. You need either the rest of the trajectory or an <em>expectation</em> of it, which is exactly what a value is.</p>
+
+<h3>Values are expected returns</h3>
+<p>\(v_\pi(s)\) averages the returns of all trajectories that start in \(s\) and follow \(\pi\). The randomness comes from both the policy (which action) and the model (which outcome). \(q_\pi(s,a)\) fixes the <em>first</em> action to \(a\), then follows \(\pi\). So a q-value depends on the <strong>continuation policy</strong>: change what happens afterwards and \(q_\pi(s,a)\) changes too. Averaging the q-values over the policy's first-action choice gives back the state value: \(v_\pi(s)=\sum_a\pi(a\mid s)\,q_\pi(s,a)\). For a deterministic policy that's just \(v_\pi(s)=q_\pi(s,\pi(s))\).</p>
+
+<h3>Comparing policies</h3>
+<p>One observed excerpt can't rank policies. It is one random sample, and for a continuing task it is truncated as well. Compare <strong>values</strong>. For the recycling robot (continuing rescue model, \(\gamma=0.5\)):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Policy</th><th class="num">\(v_\pi(\text{high})\)</th><th class="num">\(v_\pi(\text{low})\)</th></tr></thead>
+  <tbody>
+    <tr><td>Always search</td><td class="num">3.60</td><td class="num">1.60</td></tr>
+    <tr><td>Search at high; recharge at low</td><td class="num">3.64</td><td class="num">1.82</td></tr>
+  </tbody>
+  <caption>Slides 2, p. 21. The second policy is better from <em>both</em> states.</caption>
+</table></div>
+<p>How do we compute such numbers when the task runs forever? Lesson 3 answers that with Bellman equations.</p>
+
+<h3>Choosing the objective</h3>
+<p>For continuing tasks there is an alternative to discounting: the <strong>average reward</strong> per step, \(r(\pi)=\lim_{t\to\infty}\tfrac1t\,\mathbb{E}_\pi[R_1+\dots+R_t]\). The two objectives can <em>rank policies differently</em>. Discounting prefers reward sooner, while average reward only cares about the long-run rate.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Discounted return and its recursion</span>
+  \[G_t\doteq R_{t+1}+\gamma R_{t+2}+\gamma^2R_{t+3}+\dots=\sum_{k=0}^{\infty}\gamma^kR_{t+k+1},\qquad G_t=R_{t+1}+\gamma G_{t+1}\]
+  <p class="note">Episodic: \(G_T=0\) at the terminal time \(T\), so \(G_t=\sum_{k=0}^{T-t-1}\gamma^kR_{t+k+1}\). <a href="../reference/formula-sheet.html#return">Sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Partial sum plus tail · geometric series</span>
+  \[G_0=\sum_{k=0}^{n-1}\gamma^kR_{k+1}+\gamma^n G_n\qquad \sum_{k=0}^{\infty}\gamma^k=\frac{1}{1-\gamma}\]
+  \[\text{constant } c:\ \frac{c}{1-\gamma}\qquad \text{period } p \text{ with rewards } r_0,\dots,r_{p-1}:\ \frac{\sum_{j=0}^{p-1}\gamma^j r_j}{1-\gamma^p}\qquad |G_t|\le\frac{R_{\max}}{1-\gamma}\]
+</div>
+
+<div class="formula">
+  <span class="label">State and action values</span>
+  \[v_\pi(s)\doteq\mathbb{E}_\pi[G_t\mid S_t=s]\qquad q_\pi(s,a)\doteq\mathbb{E}_\pi[G_t\mid S_t=s,A_t=a]\]
+  \[v_\pi(s)=\sum_{a\in\mathcal{A}(s)}\pi(a\mid s)\,q_\pi(s,a)\qquad\text{(deterministic: } v_\pi(s)=q_\pi(s,\pi(s)))\]
+  <p class="note"><a href="../reference/formula-sheet.html#values">Sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Average reward (continuing tasks)</span>
+  \[r(\pi)\doteq\lim_{t\to\infty}\frac1t\,\mathbb{E}_\pi[R_1+R_2+\dots+R_t\mid S_0]\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked examples</h2>
+
+<h3>A. Terminal return, backwards (Slides 2, p. 16)</h3>
+<p>The robot's first three search transitions, with the terminal-failure ending and \(\gamma=0.5\): rewards \(R_1=2\), \(R_2=2\), \(R_3=-3\), \(T=3\).</p>
+<p>\(G_3=0\). \(G_2=-3+0.5(0)=-3\). \(G_1=2+0.5(-3)=0.5\). \(G_0=2+0.5(0.5)=2.25\).<br>
+Check forward: \(2+0.5(2)+0.25(-3)=2+1-0.75=2.25\). ✓</p>
+
+<h3>B. Continuing tail (Slides 2, p. 17)</h3>
+<p>Observed rewards \(2, 2, -3, 2\), then the robot keeps going: \(2+0.5(2)+0.5^2(-3)+0.5^3(2)=2.5\), so \(G_0=2.5+0.5^4G_4=2.5+0.0625\,G_4\). Without \(G_4\) the return is unknown.</p>
+
+<h3>C. First action, then the continuation policy (Slides 2, pp. 19–20)</h3>
+<p>Let \(\pi\) = always wait. Waiting pays 0 and preserves charge, so every return is 0 and \(v_\pi(\text{high})=v_\pi(\text{low})=0\). Now take one different action, then wait forever:</p>
+<ul>
+  <li>\(q_\pi(\text{high},\text{search})=2+\gamma\cdot0=2\) (either outcome pays 2, then zeros).</li>
+  <li>\(q_\pi(\text{low},\text{search})=0.7(2)+0.3(-3)=0.5\).</li>
+  <li>\(q_\pi(\text{low},\text{recharge})=0\). Recharging is useful in general, but here the continuation policy just waits, so the full battery is never used.</li>
+</ul>
+
+<h3>D. The objective can flip the ranking (Slides 4, pp. 18–19)</h3>
+<p>A continuing service system starting from <em>ready</em>. “Steady service” pays 0.8 every step. “Large jobs” pays \(0, 2, 0, 2,\dots\) (start the job for 0, complete it for 2).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Policy</th><th class="num">Average reward</th><th class="num">Discounted return, \(\gamma=0.5\)</th></tr></thead>
+  <tbody>
+    <tr><td>Steady service</td><td class="num">0.8</td><td class="num">\(0.8/(1-0.5)=1.6\)</td></tr>
+    <tr><td>Large jobs</td><td class="num">\((0+2)/2=1\)</td><td class="num">\(2(0.5)/(1-0.5^2)=4/3\approx1.333\)</td></tr>
+  </tbody>
+</table></div>
+<p>Discounting prefers steady service, and average reward prefers large jobs. Neither is “wrong”. They measure different things.</p>
+
+<h2 id="catches"><span class="num">4</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Reward indexing.</strong> The slides write \(R_{t+1}\) for the reward after \(A_t\). Exams list tuples \((s,a,r)\), and that \(r\) is \(R_{t+1}\). The Fall 19 helper even wrote \(G(s_t)=\sum_{i=t}^{T}\gamma^{t-i}r_i\). Read it as “first reward undiscounted, each later one gets one more \(\gamma\)”.</li>
+  <li><strong>The exponent starts at 0.</strong> The reward right after time \(t\) gets \(\gamma^0=1\). \(R_{t+k+1}\) gets \(\gamma^k\), so \(R_{t+4}\) gets \(\gamma^3\).</li>
+  <li><strong>The terminal transition's reward counts. Nothing after it does.</strong> \(G_{T-1}=R_T\) and \(G_T=0\). Don't add an extra \(\gamma\) or extra zeros' worth of discounting.</li>
+  <li><strong>A return is per time step and per trajectory.</strong> One episode gives a different \(G_t\) at every visit. Two episodes from the same state usually give different returns. Neither is “the value”.</li>
+  <li><strong>q depends on the continuation policy.</strong> \(q_\pi(\text{low},\text{recharge})=0\) under “always wait”, but it's large under a policy that searches afterwards. You can't reuse q-values after changing what happens next.</li>
+  <li><strong>Use the definition when the Bellman equation gets stuck</strong> (Spring 25 Q2a). Under “always slow” every reward is 0, so \(v_\pi=0\) straight from \(\mathbb{E}[\sum\gamma^tR]\). With \(\gamma=1\) the Bellman equations read \(V(\text{cool})=V(\text{cool})\), which any constant satisfies. Writing only that earned 1 of 2 points.</li>
+  <li><strong>Continuing + \(\gamma=1\) = possibly infinite returns.</strong> Bounded rewards need \(\gamma&lt;1\), or switch to the average-reward objective.</li>
+  <li><strong>The objective is part of the problem.</strong> Discounted vs average reward (and different \(\gamma\)s) can rank the same policies differently. Say which one you use.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p>Slides <a href="../2%20-%20Markov%20Decision%20Processes.pdf">2 – MDPs</a> (pp. 13–22) and <a href="../4%20-%20Model-Free%20Prediction.pdf">4 – Model-Free Prediction</a> (pp. 18–19). For depth: Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=76">§3.3 Returns and Episodes</a> (p. 54), <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=80">§3.5 Policies and Value Functions</a> (p. 58), and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=271">§10.3 Average Reward</a> (p. 249). <a href="http://incompleteideas.net/book/RLbook2020.pdf">Online copy</a>. Video: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lecture 2</a>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude. A good test: pick any episode from a past MT1, compute every \(G_t\) backwards, and ask Claude to check your numbers.</p>
+</div>
+
+<h2 id="questions"><span class="num">5</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 150/23).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which statement describes a <em>value</em> rather than a return?</p></div>
+  <ol class="opts">
+    <li data-key="a">It sums discounted rewards along one observed trajectory.</li>
+    <li data-key="b">It averages returns over trajectories under a policy.</li>
+    <li data-key="c">It is the immediate feedback after one action.</li>
+    <li data-key="d">It changes whenever a new episode is observed.</li>
+  </ol>
+  <div class="solution"><p>A value is an <em>expectation</em>: \(v_\pi(s)=\mathbb{E}_\pi[G_t\mid S_t=s]\). (a) is a return, (c) is a reward. (d) describes an <em>estimate</em> of a value (e.g. a Monte Carlo average). The true \(v_\pi\) is a fixed number for a fixed policy and MDP.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In \(G_t=\sum_{k\ge0}\gamma^kR_{t+k+1}\), what weight does the reward \(R_{t+4}\) receive?</p></div>
+  <ol class="opts">
+    <li data-key="a">\(\gamma^4\)</li>
+    <li data-key="b">\(\gamma^2\)</li>
+    <li data-key="c">\(\gamma^5\)</li>
+    <li data-key="d">\(\gamma^3\)</li>
+  </ol>
+  <div class="solution"><p>\(R_{t+k+1}=R_{t+4}\Rightarrow k=3\). Spelled out: \(G_t=R_{t+1}+\gamma R_{t+2}+\gamma^2R_{t+3}+\gamma^3R_{t+4}+\dots\) The first reward after time \(t\) is undiscounted.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In a continuing task with bounded rewards, why do we require \(0\le\gamma&lt;1\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">It keeps the infinite discounted sum of rewards finite.</li>
+    <li data-key="b">It makes the agent ignore rewards after the first.</li>
+    <li data-key="c">It guarantees that every episode reaches a terminal state.</li>
+    <li data-key="d">It turns stochastic transitions into deterministic ones over time.</li>
+  </ol>
+  <div class="solution"><p>With \(|R|\le R_{\max}\), \(|G_t|\le R_{\max}\sum_k\gamma^k=R_{\max}/(1-\gamma)\), which is finite only for \(\gamma&lt;1\). (b) describes only \(\gamma=0\). Discounting has nothing to do with termination or with the dynamics.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>An episode produces rewards \(R_1=-1,\ R_2=0,\ R_3=4,\ R_4=2\) and then terminates (\(T=4\)). With \(\gamma=0.5\), compute the returns backwards.</p></div>
+  <div class="answers">
+    <label>\(G_3\) = <input data-answer="2"></label>
+    <label>\(G_2\) = <input data-answer="5"></label>
+    <label>\(G_1\) = <input data-answer="2.5"></label>
+    <label>\(G_0\) = <input data-answer="0.25"></label>
+  </div>
+  <div class="solution">
+    <p>\(G_4=0\) (terminal).<br>
+    \(G_3=R_4+\gamma G_4=2\).<br>
+    \(G_2=R_3+\gamma G_3=4+0.5(2)=5\).<br>
+    \(G_1=R_2+\gamma G_2=0+0.5(5)=2.5\).<br>
+    \(G_0=R_1+\gamma G_1=-1+0.5(2.5)=0.25\).</p>
+    <p>Forward check: \(-1+0.5(0)+0.25(4)+0.125(2)=-1+0+1+0.25=0.25\). ✓</p>
+  </div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A continuing task. You observe \(R_1=1,\ R_2=-2,\ R_3=3\) and the agent keeps running. \(\gamma=0.8\). Write \(G_0=(\text{partial sum})+c\cdot G_3\). Then evaluate \(G_0\) for the case \(G_3=5\).</p></div>
+  <div class="answers">
+    <label>partial sum = <input data-answer="1.32"></label>
+    <label>\(c\) = <input data-answer="0.512"></label>
+    <label>\(G_0\) if \(G_3=5\) = <input data-answer="3.88"></label>
+  </div>
+  <div class="solution">
+    <p>Partial sum: \(1+0.8(-2)+0.8^2(3)=1-1.6+1.92=1.32\).</p>
+    <p>The tail starts after three rewards, so \(c=\gamma^3=0.512\), and \(G_0=1.32+0.512\,G_3\).</p>
+    <p>With \(G_3=5\): \(1.32+2.56=3.88\). Without knowing \(G_3\), the excerpt alone does not determine \(G_0\).</p>
+  </div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Let \(\gamma=0.9\). Compute (i) the return of a stream paying \(1\) every step forever, (ii) the return of the periodic stream \(0,3,0,3,\dots\) (first reward 0), and (iii) the largest possible \(|G_t|\) if every reward satisfies \(|R|\le2\).</p></div>
+  <div class="answers">
+    <label>(i) = <input data-answer="10"></label>
+    <label>(ii) = <input data-answer="270/19"></label>
+    <label>(iii) = <input data-answer="20"></label>
+  </div>
+  <div class="solution">
+    <p>(i) \(1/(1-0.9)=10\).</p>
+    <p>(ii) Period 2 with \(r_0=0, r_1=3\): \(\dfrac{0+3\gamma}{1-\gamma^2}=\dfrac{2.7}{0.19}=\dfrac{270}{19}\approx14.21\). Check: (i) with 3 instead of 1 gives 30, and paying only every other step, starting one step late, gives a bit less than half.</p>
+    <p>(iii) \(R_{\max}/(1-\gamma)=2/0.1=20\).</p>
+  </div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Stream A pays \(2\) every step forever. Stream B pays \(0\) on the first step and \(3\) on every step after that, forever. For which \(\gamma\) are the two returns equal, and what is the common return? (Which stream wins for larger \(\gamma\)?)</p></div>
+  <div class="answers">
+    <label>\(\gamma^\star\) = <input data-answer="2/3"></label>
+    <label>common return = <input data-answer="6"></label>
+  </div>
+  <div class="solution">
+    <p>\(G_A=\dfrac{2}{1-\gamma}\) and \(G_B=\gamma\cdot\dfrac{3}{1-\gamma}\) (stream B is a constant-3 stream delayed by one step).</p>
+    <p>Equal when \(2=3\gamma\), so \(\gamma^\star=2/3\). Common return: \(2/(1/3)=6\).</p>
+    <p>For \(\gamma&gt;2/3\) the far-sighted agent prefers B (larger later rewards). For \(\gamma&lt;2/3\) the myopic agent prefers A (reward now).</p>
+  </div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Under \(\pi\) = “always wait”, the slides find \(q_\pi(\text{low},\text{recharge})=0\). Why is recharging worth nothing here?</p></div>
+  <ol class="opts">
+    <li data-key="a">Recharging is always a useless action in this MDP.</li>
+    <li data-key="b">The model gives recharging a negative expected reward here.</li>
+    <li data-key="c">After recharging the policy waits, never using the charge.</li>
+    <li data-key="d">Discounting at 0.5 cancels the benefit of being high.</li>
+  </ol>
+  <div class="solution"><p>\(q_\pi(s,a)\) = take \(a\) once, <em>then follow \(\pi\)</em>. The continuation policy waits forever and earns 0 from any state, so the high charge is never turned into reward. Under a continuation that searches afterwards, recharging would be valuable. Recharging pays 0 (not negative), and discounting shrinks future rewards but can't make a positive one disappear.</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A classmate runs each recycling-robot policy once for four steps. “Always search” earns \(2,2,2,2\). “Search at high, recharge at low” earns \(2,2,0,2\). They conclude always-search is better. Give two reasons this conclusion is unsupported, and say what should be compared instead.</p></div>
+  <div class="solution">
+    <ol>
+      <li><strong>One sample.</strong> Each excerpt is one random trajectory. Search outcomes are stochastic, so a rerun could reverse the order.</li>
+      <li><strong>Truncated.</strong> The task is continuing. Four rewards ignore the tail \(\gamma^4G_4\), and that tail depends on the state reached (e.g. low battery with a −3 risk ahead).</li>
+    </ol>
+    <p>Compare <strong>values</strong> (expected complete returns) from each start state. The slides' values (\(\gamma=0.5\)) are 3.60/1.60 for always-search and 3.64/1.82 for search-high/recharge-low, so the second policy is better from both states.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p>A machine has states <em>ok</em> and <em>worn</em>, plus a terminal <em>broken</em>. \(\gamma=0.9\).</p>
+    <ul>
+      <li>ok, run: reward 3. Next state ok w.p. 0.6, worn w.p. 0.4.</li>
+      <li>worn, run: w.p. 0.5 reward 2 and stay worn; w.p. 0.5 reward −4 and go to broken.</li>
+      <li>worn, repair: reward −1, next state ok. idle (any state): reward 0, stay.</li>
+    </ul>
+    <p>Policy \(\pi\): run in ok, idle in worn. Using the <em>definition</em> of value (a geometric series), find \(v_\pi(\text{ok})\). Then compute \(q_\pi(\text{worn},\text{repair})\) and \(q_\pi(\text{worn},\text{run})\).</p>
+  </div>
+  <div class="answers">
+    <label>\(v_\pi(\text{ok})\) = <input data-answer="150/23"></label>
+    <label>\(q_\pi(\text{worn},\text{repair})\) = <input data-answer="112/23"></label>
+    <label>\(q_\pi(\text{worn},\text{run})\) = <input data-answer="-1"></label>
+  </div>
+  <div class="solution">
+    <p>Under \(\pi\), worn idles forever, so \(v_\pi(\text{worn})=0\).</p>
+    <p>From ok, the robot earns 3 at every step it is still in ok. It is still in ok at step \(k\) with probability \(0.6^k\), and that reward is discounted by \(0.9^k\):<br>
+    \(v_\pi(\text{ok})=\sum_{k\ge0}3\,(0.9\cdot0.6)^k=\dfrac{3}{1-0.54}=\dfrac{3}{0.46}=\dfrac{150}{23}\approx6.522\).</p>
+    <p>\(q_\pi(\text{worn},\text{repair})=-1+0.9\,v_\pi(\text{ok})=-1+\tfrac{135}{23}=\tfrac{112}{23}\approx4.870\).</p>
+    <p>\(q_\pi(\text{worn},\text{run})=0.5\,(2+0.9\cdot v_\pi(\text{worn}))+0.5\,(-4+0)=1-2=-1\). Broken is terminal, value 0.</p>
+    <p>Note \(q_\pi(\text{worn},\text{repair})&gt;v_\pi(\text{worn})=0\). Repairing once and then following \(\pi\) beats \(\pi\) at worn. That observation is the seed of policy improvement (Lesson 4).</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>At state \(s\), a stochastic policy picks \(a_1,a_2,a_3\) with probabilities \(0.2, 0.5, 0.3\), and \(q_\pi(s,a_1)=4\), \(q_\pi(s,a_2)=-2\), \(q_\pi(s,a_3)=1\). What is \(v_\pi(s)\)?</p></div>
+  <div class="answers">
+    <label>\(v_\pi(s)\) = <input data-answer="0.1"></label>
+  </div>
+  <div class="solution">
+    <p>\(v_\pi(s)=\sum_a\pi(a\mid s)\,q_\pi(s,a)=0.2(4)+0.5(-2)+0.3(1)=0.8-1+0.3=0.1\).</p>
+    <p>Note: \(v_\pi(s)\) can be far below the best q-value (4). The policy wastes probability on \(a_2\).</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In the style of Spring 25 Q2a: an MDP with \(\gamma=1\) and a policy whose action keeps the agent in state \(s_1\) forever with reward 0. A student writes \(v_\pi(s_1)=0+1\cdot v_\pi(s_1)\) and says the value cannot be determined. What is \(v_\pi(s_1)\), and what went wrong?</p></div>
+  <div class="solution">
+    <p>\(v_\pi(s_1)=0\). By definition it is the expected sum of rewards, and every reward is 0.</p>
+    <p>The Bellman equation is <em>true</em> but not <em>sufficient</em> here. With \(\gamma=1\), \(v=v\) is satisfied by every constant, so the linear system is singular. With \(\gamma&lt;1\) it would read \(v=\gamma v\Rightarrow v=0\). Lesson: when the Bellman equations don't pin the answer down, fall back on \(v_\pi(s)=\mathbb{E}_\pi[\sum_t\gamma^tR_{t+1}]\). (Iterative evaluation from \(V_0=0\) would also stay at 0.)</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p>A continuing process has two policies. Policy A pays \(1,1,1,\dots\) Policy B pays \(0,0,4,0,0,4,\dots\) (period 3, first reward 0). Fill in the table. Then find the discount \(\gamma^\star\in(0,1)\) at which the two discounted returns are equal.</p>
+  </div>
+  <div class="answers"><div class="table-wrap"><table class="grid">
+    <thead><tr><th></th><th>Average reward</th><th>Discounted, \(\gamma=0.5\)</th><th>Discounted, \(\gamma=0.9\)</th></tr></thead>
+    <tbody>
+      <tr><td>A</td><td><input data-answer="1"></td><td><input data-answer="2"></td><td class="muted">10 (given)</td></tr>
+      <tr><td>B</td><td><input data-answer="4/3"></td><td><input data-answer="8/7"></td><td><input data-answer="3240/271"></td></tr>
+    </tbody>
+  </table></div></div>
+  <div class="answers">
+    <label>\(\gamma^\star\) = <input data-answer="0.76759" data-tol="0.002"></label>
+  </div>
+  <div class="solution">
+    <p><strong>Average:</strong> A earns 1 per step. B earns 4 every 3 steps, so \(4/3\approx1.333\).</p>
+    <p><strong>Discounted:</strong> A: \(1/(1-\gamma)\), giving 2 at \(\gamma=0.5\) and 10 at \(\gamma=0.9\). B (period 3): \(\dfrac{4\gamma^2}{1-\gamma^3}\), giving \(\dfrac{1}{0.875}=\dfrac87\approx1.143\) at \(\gamma=0.5\) and \(\dfrac{3.24}{0.271}\approx11.956\) at \(\gamma=0.9\).</p>
+    <p><strong>Tie:</strong> \(\dfrac{1}{1-\gamma}=\dfrac{4\gamma^2}{(1-\gamma)(1+\gamma+\gamma^2)}\Rightarrow 1+\gamma+\gamma^2=4\gamma^2\Rightarrow3\gamma^2-\gamma-1=0\Rightarrow\gamma^\star=\dfrac{1+\sqrt{13}}{6}\approx0.768\).</p>
+    <p>So average reward and far-sighted discounting (\(\gamma&gt;0.768\)) prefer B, while myopic discounting prefers A. The objective decides the ranking.</p>
+  </div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p>Recycling robot, continuing rescue model, \(\gamma=0.5\), policy \(\pi\) = search at high, recharge at low (the slides give \(v_\pi(\text{high})=2/0.55\) and \(v_\pi(\text{low})=0.5\,v_\pi(\text{high})\)). You observe:</p>
+    <p class="small">(high, search, 2) → (high, search, 2) → (low, recharge, 0) → (high, search, 2) → now in <strong>low</strong>, still running.</p>
+    <p>(a) Compute the four-step partial sum. (b) Give the coefficient \(c\) in \(G_0=\text{partial}+c\,G_4\). (c) Give \(v_\pi(\text{low})\) exactly. (d) Give \(\mathbb{E}[G_0\mid\text{this excerpt}]\).</p>
+  </div>
+  <div class="answers">
+    <label>(a) = <input data-answer="3.25"></label>
+    <label>(b) \(c\) = <input data-answer="0.0625"></label>
+    <label>(c) \(v_\pi(\text{low})\) = <input data-answer="20/11"></label>
+    <label>(d) = <input data-answer="37/11"></label>
+  </div>
+  <div class="solution">
+    <p>(a) \(2+0.5(2)+0.25(0)+0.125(2)=2+1+0+0.25=3.25\).</p>
+    <p>(b) \(c=\gamma^4=0.0625\).</p>
+    <p>(c) \(v_\pi(\text{high})=2/0.55=40/11\approx3.636\), so \(v_\pi(\text{low})=0.5\cdot40/11=20/11\approx1.818\) (the slides' 1.82).</p>
+    <p>(d) The first four rewards are known. By the Markov property, the expected tail given \(S_4=\text{low}\) is \(v_\pi(\text{low})\). So \(\mathbb{E}[G_0\mid\text{excerpt}]=3.25+0.0625\cdot\tfrac{20}{11}=\tfrac{37}{11}\approx3.364\). This “observed rewards + discounted value of where you landed” idea is exactly what TD and n-step targets use (Lessons 7–8).</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0001-mdp-formulation.html">← Prev: Turning a problem into an MDP</a>
+  <a href="../index.html">Course index</a>
+  <a href="../reference/formula-sheet.html">Formula sheet</a>
+  <span class="spacer"></span>
+  <a href="0003-bellman-expectation-policy-evaluation.html">Next: Bellman expectation →</a>
+</nav>
+
+</main>
+</body>
+</html>

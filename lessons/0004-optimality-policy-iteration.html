@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L4 · Policy Iteration</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0004">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 4 of 9</p>
+  <h1>Optimality, policy improvement &amp; policy iteration</h1>
+  <p class="meta">≈ 13 min read · 13 questions · Slides 3 (Bellman Equations &amp; DP), pp. 20–28 and 36</p>
+  <nav class="lesson-nav">
+    <a href="0003-bellman-expectation-policy-evaluation.html">← Prev: Bellman expectation</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0005-value-iteration.html">Next: Value iteration →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#rewards">Rewards shape the optimum</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>Every MT1 DP question ends with “extract the policy” and “is it optimal? Justify.”</strong> (Fall 19 Q1b/d, Spring 21 Q2g/h, Spring 23 Q2c, Spring 25 Q2d/e). Spring 21 Q2a–c asked for \(V^*\) in a deterministic grid with \(\gamma=1\), and for the <em>minimum reward that makes an action optimal</em>. Spring 25 Q2e asked for the optimal policy “without calculations”. Every one of these is a policy-improvement argument.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Is there a better first action?</h3>
+<p>Lesson 3 gave you \(v_\pi\) for a fixed policy. Now ask: <em>what if I take a different action once, then go back to following \(\pi\)?</em> That is exactly \(q_\pi(s,a)\), and you can compute it from \(v_\pi\) with one model lookahead:</p>
+\[q_\pi(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,v_\pi(s').\]
+<p>On the slides' 2×2 grid under <em>always-right</em>, \(v_\pi((2,1))=q_\pi((2,1),\text{right})=32/275\approx0.116\). Pushing right from (2,1) mostly bumps the wall. Trying <em>up</em> once gives \(q_\pi((2,1),\text{up})=0.792+0.5[0.1\cdot\tfrac{14}{275}+0.1\cdot\tfrac{32}{275}]\approx0.800\). The 0.792 is the expected immediate reward \(0.8(+1)+0.2(-0.04)\). A better first action exists, so <em>always-right</em> is not optimal.</p>
+
+<h3>Optimal values</h3>
+<p>\(v_*(s)=\max_\pi v_\pi(s)\) is the best expected return achievable from \(s\). \(q_*(s,a)=\max_\pi q_\pi(s,a)\) is the expected return after taking \(a\) and <em>then acting optimally</em>. They are linked by \(v_*(s)=\max_a q_*(s,a)\). For a finite discounted MDP there always exists a <strong>deterministic</strong> optimal policy, and a single policy is optimal at every state at once.</p>
+
+<h3>Bellman optimality equations</h3>
+<p>Replace “average over the policy” with “maximise over actions”. The agent chooses the action, but the environment's outcomes are <em>still averaged</em>: the max goes over actions, never over next states. Because of the \(\max\) the system is nonlinear. You cannot solve it as one linear system the way you solved for \(v_\pi\), which is why we need policy iteration and value iteration.</p>
+
+<h3>Greedy policy improvement</h3>
+<p>Given \(v_\pi\), choose at every nonterminal state the action with the best <em>one-step lookahead</em>:</p>
+\[\pi'(s)=\arg\max_a q_\pi(s,a)=\arg\max_a\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_\pi(s')\Big].\]
+<p>“Greedy” here includes the future through \(v_\pi\). It does <em>not</em> mean the action with the largest immediate reward. You don't need to store a \(q\)-table: compute the bracket for each action from \(v_\pi\) and the model.</p>
+
+<h3>Why improvement works</h3>
+<p>For a deterministic \(\pi\): \(q_\pi(s,\pi'(s))=\max_a q_\pi(s,a)\ge q_\pi(s,\pi(s))=v_\pi(s)\). The <strong>policy improvement theorem</strong> says that if \(q_\pi(s,\pi'(s))\ge v_\pi(s)\) at every nonterminal state, then \(v_{\pi'}(s)\ge v_\pi(s)\) at every state. Proof idea: repeatedly swap the old continuation for one more improved step (telescoping):</p>
+\[v_\pi(s)\le\mathbb{E}_{\pi'}[R_{t+1}+\gamma v_\pi(S_{t+1})\mid S_t=s]\le\mathbb{E}_{\pi'}[R_{t+1}+\gamma R_{t+2}+\gamma^2v_\pi(S_{t+2})\mid S_t=s]\le\dots\to v_{\pi'}(s).\]
+
+<h3>Policy iteration</h3>
+<ol>
+  <li>Start from any policy \(\pi_0\).</li>
+  <li><strong>Evaluate</strong>: compute \(v_{\pi_k}\) with the policy held fixed (linear solve or iterative sweeps, <a href="0003-bellman-expectation-policy-evaluation.html">Lesson 3</a>).</li>
+  <li><strong>Improve</strong>: \(\pi_{k+1}(s)=\arg\max_a q_{\pi_k}(s,a)\) with the values held fixed. <em>Keep the current action whenever it is among the maximisers.</em></li>
+  <li>Repeat until the policy is <strong>stable</strong> (improvement changes nothing).</li>
+</ol>
+<p>At stability, with exact evaluation, \(v_\pi(s)=\max_a[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_\pi(s')]\). That is the Bellman optimality equation, so \(v_\pi=v_*\) and \(\pi\) is optimal. A finite MDP has finitely many deterministic policies and each round is at least as good as the last, so PI stops after a finite number of rounds (S&amp;B §4.3).</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Action value from state values (one-step lookahead)</span>
+  \[q_\pi(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,v_\pi(s')=\sum_{s'}P(s'\mid s,a)\big[R(s,a,s')+\gamma v_\pi(s')\big]\]
+  <p class="note">Right-hand form = the exam's notation. If the reward is \(R(s)\) (Fall 19), it is the same for every action and cannot change the argmax.</p>
+</div>
+
+<div class="formula">
+  <span class="label">Optimal values</span>
+  \[v_*(s)=\max_\pi v_\pi(s),\qquad q_*(s,a)=\max_\pi q_\pi(s,a),\qquad v_*(s)=\max_{a\in\mathcal{A}(s)}q_*(s,a)\]
+</div>
+
+<div class="formula">
+  <span class="label">Bellman optimality equations</span>
+  \[v_*(s)=\max_{a}\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,v_*(s')\Big]\]
+  \[q_*(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\max_{a'}q_*(s',a')\qquad \pi_*(s)=\arg\max_a q_*(s,a)\]
+  <p class="note">The agent maximises over its own choice. Outcomes of the environment are averaged. <a href="../reference/formula-sheet.html#optimality">Formula sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Greedy improvement and the improvement theorem</span>
+  \[\pi'(s)=\arg\max_a\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_\pi(s')\Big]\]
+  \[q_\pi(s,\pi'(s))\ge v_\pi(s)\ \ \forall s\quad\Longrightarrow\quad v_{\pi'}(s)\ge v_\pi(s)\ \ \forall s\]
+  <p class="note"><a href="../reference/formula-sheet.html#policy-improvement">Improvement</a> · <a href="../reference/formula-sheet.html#policy-iteration">Policy iteration</a></p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: one round of policy iteration on the grid</h2>
+<p>The 2×2 grid has (1,1) start, (2,1) to its right, (1,2) above it, and the goal (2,2). The intended move succeeds with 0.8, each perpendicular slip has 0.1, and a blocked move stays put. Entering the goal pays +1. Every other transition pays −0.04. \(\gamma=0.5\).</p>
+<p><strong>Evaluate</strong> \(\pi_0\) = always-right (solved in Lesson 3): \(v_\pi((1,1))=14/275\approx0.05091\), \(v_\pi((1,2))=230/275\approx0.83636\), \(v_\pi((2,1))=32/275\approx0.11636\).</p>
+<p><strong>Improve</strong>: score every action with these fixed values. For example</p>
+\[q_\pi((1,1),\text{up})=-0.04+0.5\big[0.8\cdot\tfrac{230}{275}+0.1\cdot\tfrac{32}{275}+0.1\cdot\tfrac{14}{275}\big]\approx0.30291&gt;v_\pi((1,1)).\]
+<div class="table-wrap"><table>
+  <thead><tr><th>State</th><th class="num">up</th><th class="num">right</th><th class="num">down</th><th class="num">left</th><th>Greedy</th></tr></thead>
+  <tbody>
+    <tr><td>(1,1)</td><td class="num"><strong>0.30291</strong></td><td class="num">0.05091</td><td class="num">−0.01127</td><td class="num">0.02473</td><td>up</td></tr>
+    <tr><td>(1,2)</td><td class="num">0.44036</td><td class="num"><strong>0.83636</strong></td><td class="num">0.12618</td><td class="num">0.33891</td><td>right</td></tr>
+    <tr><td>(2,1)</td><td class="num"><strong>0.80036</strong></td><td class="num">0.11636</td><td class="num">0.01491</td><td class="num">0.09018</td><td>up</td></tr>
+  </tbody>
+  <caption>Slides 3, p. 28. The “right” column equals \(v_\pi\), as it must for the current action.</caption>
+</table></div>
+<p><strong>Re-evaluate</strong> \(\pi_1\) = (up, right, up): \(v_{\pi_1}((1,1))=199/550\approx0.36182\) and \(v_{\pi_1}((1,2))=v_{\pi_1}((2,1))=469/550\approx0.85273\). Every state improved, as the theorem promises.</p>
+<p><strong>Improve again</strong>: at (1,1), up and right <em>tie</em> at 0.36182. The current action (up) is among the maximisers, so we keep it. (1,2) keeps right (0.85273) and (2,1) keeps up (0.85273). Nothing changes, so the policy is stable and therefore optimal. These are exactly the \(v_*\) values that value iteration converges to in <a href="0005-value-iteration.html">Lesson 5</a>.</p>
+
+<h2 id="rewards"><span class="num">4</span>Rewards (and γ) shape the optimum</h2>
+<p>Slides 3, p. 36 uses the 3×4 grid (+1 and −1 terminals on entry) with \(\gamma=0.9\) and changes only the <strong>living reward</strong>:</p>
+<ul>
+  <li><strong>−2 per step:</strong> living hurts more than the −1 exit. At (3,2) the optimal action is <em>right</em>, straight into the −1 terminal, to end the pain.</li>
+  <li><strong>−0.04 per step:</strong> at (3,2) choose <em>up</em>, the longer safe route to +1 that avoids the −1 cell.</li>
+  <li><strong>+0.2 per step:</strong> staying alive forever is worth up to \(0.2/(1-0.9)=2&gt;1\). The optimal policy avoids <em>both</em> terminals: at (3,2) it moves <em>left</em>, away from the exits. In safe interior cells any action is optimal (“any” on the slide).</li>
+</ul>
+<p>The discount works the same way. A small \(\gamma\) makes a far-away big reward worth less than a nearby small one, so the optimal action can flip as \(\gamma\) changes (Q8, Q10 below).</p>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Greedy ≠ biggest immediate reward.</strong> The greedy action maximises \(\mathcal{R}(s,a)+\gamma\sum\mathcal{T}v_\pi\). An action with reward 0 can win if it leads somewhere valuable.</li>
+  <li><strong>Ties: keep the current action.</strong> If you switch between equally good actions, PI can cycle between equally good policies and never pass the “stable” test (slides p. 26).</li>
+  <li><strong>Improve with the values frozen.</strong> Score every action at every state using the <em>same</em> \(v_\pi\). Don't re-evaluate halfway through. The theorem then gives \(v_{\pi'}\ge v_\pi\) at <em>every</em> state.</li>
+  <li><strong>\(q_\pi\) ≠ \(q_*\).</strong> \(q_\pi(s,a)\) takes \(a\) once and then follows \(\pi\), which may be bad. Improvement uses \(q_\pi\). Only at the optimum do they coincide.</li>
+  <li><strong>“Optimal” needs evidence.</strong> A policy is certified optimal when greedy improvement w.r.t. its <em>own exact</em> values leaves it unchanged. A policy read off rough values (two sweeps) is a guess. Spring 21 Q2h: “No: more updates change the policy.”</li>
+  <li><strong>\(\gamma=1\) with a policy that never terminates can break evaluation.</strong> In Spring 25's robot (\(\gamma=1\)), the policy fast-at-cool/slow-at-warm never overheats and earns +1 again and again, so its value is infinite. Always-slow gives \(V(c)=V(c)\), which pins down nothing. Their two-sweep questions hide this.</li>
+  <li><strong>The optimal policy depends on rewards and on \(\gamma\).</strong> Changing the living reward or the discount can flip actions. Always re-derive; never assume “go to the goal”.</li>
+  <li><strong>Mind the reward convention.</strong> With \(R(s,a,s')\) or “on entry” rewards, the reward sits <em>inside</em> \(\sum_{s'}P(\cdot)[\dots]\). With \(R(s)\) it is a constant outside the max and plays no part in the argmax. <a href="../reference/formula-sheet.html#reward-conventions">Conventions →</a></li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p>Slides <a href="../3%20-%20Bellman%20Equations%20and%20Dynamic%20Programming.pdf">3 – Bellman Equations and Dynamic Programming</a>, pp. 20–28 and 36. For depth: Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=84">§3.6 Optimal Policies and Optimal Value Functions</a> (p. 62), <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=98">§4.2 Policy Improvement</a> (p. 76) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=102">§4.3 Policy Iteration</a> (p. 80). <a href="http://incompleteideas.net/book/RLbook2020.pdf">Online copy</a>. Video: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lecture 3 (Planning by DP)</a>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude about anything unclear. A good test: ask it for a fresh 2-state MDP, run one full policy-iteration round on paper, and have it check every number.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 27/11).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>What is \(q_*(s,a)\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">Expected return from s when following policy π from the start</li>
+    <li data-key="b">Expected return after taking a in s, then acting optimally forever</li>
+    <li data-key="c">Largest immediate reward obtainable by taking action a in state s</li>
+    <li data-key="d">Expected return after taking a in s, then following policy π</li>
+  </ol>
+  <div class="solution"><p>\(q_*(s,a)=\max_\pi q_\pi(s,a)\): commit to \(a\) now, then behave optimally. (d) is \(q_\pi(s,a)\), the quantity used inside policy improvement. (a) is \(v_\pi(s)\). (c) ignores everything after the first step.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which equation is the Bellman <em>optimality</em> equation for action values?</p></div>
+  <ol class="opts">
+    <li data-key="a">\(q(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\sum_{a'}\pi(a'\mid s')\,q(s',a')\)</li>
+    <li data-key="b">\(q(s,a)=\max_{s'}\big[\mathcal{R}(s,a)+\gamma\max_{a'}q(s',a')\big]\)</li>
+    <li data-key="c">\(q(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\max_{a'}q(s',a')\)</li>
+    <li data-key="d">\(q(s,a)=\max_{a'}\mathcal{R}(s,a')+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,q(s',a)\)</li>
+  </ol>
+  <div class="solution"><p>(c): average over the environment's outcomes \(s'\), and maximise over the <em>next</em> action \(a'\), which the agent controls. (a) is the Bellman <em>expectation</em> equation for \(q_\pi\). (b) maximises over outcomes, which would mean the agent controls the dice. (d) puts the max on the wrong action and never changes the action afterwards.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>State the policy improvement theorem. Then write the policy iteration loop in four steps, and explain why a <em>stable</em> policy (under exact evaluation) must be optimal.</p></div>
+  <div class="solution">
+    <p><strong>Theorem:</strong> if \(q_\pi(s,\pi'(s))\ge v_\pi(s)\) for every nonterminal \(s\), then \(v_{\pi'}(s)\ge v_\pi(s)\) for every \(s\). Choosing a better first action everywhere, and doing so at every visit, cannot hurt.</p>
+    <p><strong>PI:</strong> (1) pick \(\pi_0\). (2) Evaluate \(v_{\pi_k}\) with the policy fixed. (3) Improve: \(\pi_{k+1}(s)=\arg\max_a q_{\pi_k}(s,a)\) with values fixed, keeping the current action on ties. (4) Repeat until the policy doesn't change.</p>
+    <p><strong>Why stable ⇒ optimal:</strong> stable means \(\pi(s)\) already attains \(\max_a q_\pi(s,a)\), so \(v_\pi(s)=\max_a[\mathcal{R}(s,a)+\gamma\sum\mathcal{T}v_\pi(s')]\). That is the Bellman optimality equation, whose unique solution is \(v_*\).</p>
+  </div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Greedy policy improvement picks, at each state, the action that maximises:</p></div>
+  <ol class="opts">
+    <li data-key="a">expected immediate reward plus discounted value of the next state</li>
+    <li data-key="b">expected immediate reward alone, ignoring what happens after the action</li>
+    <li data-key="c">the value of the best reachable next state, ignoring probabilities</li>
+    <li data-key="d">the probability of reaching the goal state within one step</li>
+  </ol>
+  <div class="solution"><p>\(\arg\max_a[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')v_\pi(s')]\). The \(v_\pi\) term carries the long-term consequences, which is why “greedy” here is not short-sighted. (c) is the classic error of maximising over outcomes instead of averaging them.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>During improvement, two actions tie for the maximum at a state and one of them is the current action. Why does PI keep the current action?</p></div>
+  <ol class="opts">
+    <li data-key="a">Because the current action always has a higher true value</li>
+    <li data-key="b">Because switching actions would make the evaluation step diverge entirely</li>
+    <li data-key="c">Because the Bellman optimality equation requires deterministic tie breaking rules</li>
+    <li data-key="d">Because otherwise the algorithm may cycle between equally good policies</li>
+  </ol>
+  <div class="solution"><p>PI stops when “the policy is stable”. If ties were broken arbitrarily, two equally good optimal policies could swap back and forth forever and the stopping test would never pass. Keeping the current action guarantees termination. The tie itself means both actions are equally good (as at (1,1) in the worked example).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In the slides' 3×4 grid with \(\gamma=0.9\), the living reward becomes +0.2 per transition (the terminals still pay +1 / −1 on entry). What does an optimal policy do?</p></div>
+  <ol class="opts">
+    <li data-key="a">Heads straight for the +1 terminal by the shortest route</li>
+    <li data-key="b">Avoids both terminals, since staying alive earns more than +1</li>
+    <li data-key="c">Rushes into the nearest terminal, even the −1 one, quickly</li>
+    <li data-key="d">Behaves exactly as it did with the −0.04 living reward</li>
+  </ol>
+  <div class="solution"><p>Never terminating is worth up to \(\sum_t 0.9^t(0.2)=0.2/(1-0.9)=2\), more than the +1 exit. So the agent stays away from both exits (at (3,2) it moves left, away from them). (c) is the optimum for living reward −2, where living is so costly that even −1 is a relief.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p>State \(S\) has three actions, \(\gamma=0.9\), and the terminal has value 0.</p>
+    <ul>
+      <li><strong>sell</strong>: reward +5, then terminal.</li>
+      <li><strong>hold</strong>: reward +1, stay in \(S\).</li>
+      <li><strong>invest</strong>: reward 0, then \(M\) with probability 0.7 or \(L\) with probability 0.3.</li>
+    </ul>
+    <p>The current stochastic policy (sell w.p. 2/7, hold w.p. 5/7 at \(S\)) has values \(v_\pi(S)=6\), \(v_\pi(M)=12\), \(v_\pi(L)=2\). Compute \(q_\pi\) for each action at \(S\). Then decide which action greedy improvement picks, and which has the largest <em>immediate</em> reward.</p>
+  </div>
+  <div class="answers">
+    <label>\(q_\pi(S,\text{sell})\) = <input data-answer="5"></label>
+    <label>\(q_\pi(S,\text{hold})\) = <input data-answer="6.4"></label>
+    <label>\(q_\pi(S,\text{invest})\) = <input data-answer="8.1"></label>
+  </div>
+  <div class="solution">
+    <p>\(q_\pi(S,\text{sell})=5+0.9(0)=5\).<br>
+    \(q_\pi(S,\text{hold})=1+0.9\,v_\pi(S)=1+0.9(6)=6.4\).<br>
+    \(q_\pi(S,\text{invest})=0+0.9\,[0.7(12)+0.3(2)]=0.9(9)=8.1\).</p>
+    <p>Greedy improvement picks <strong>invest</strong> (8.1), even though <strong>sell</strong> has the largest immediate reward (+5). Consistency check: \(v_\pi(S)=\tfrac27(5)+\tfrac57(6.4)=\tfrac{10+32}{7}=6\). ✓ Since \(8.1&gt;6\), the improved policy is strictly better at \(S\).</p>
+  </div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p>From state \(S\): <strong>take</strong> gives +1 and ends the episode. <strong>wait</strong> gives 0 and moves deterministically to \(S_2\), whose only action gives +4 and ends the episode.</p>
+    <p>(a) What is the smallest \(\gamma\) for which <em>wait</em> is optimal at \(S\) (ties count as optimal)? (b) Now waiting spoils the prize with probability 0.2: you still reach \(S_2\) with 0.8, otherwise you go straight to terminal with reward 0. What is the smallest \(\gamma\) now?</p>
+  </div>
+  <div class="answers">
+    <label>(a) \(\gamma_{\min}\) = <input data-answer="1/4"></label>
+    <label>(b) \(\gamma_{\min}\) = <input data-answer="5/16"></label>
+  </div>
+  <div class="solution">
+    <p>(a) \(q_*(S,\text{take})=1\) and \(q_*(S,\text{wait})=0+\gamma\cdot4\). Wait is optimal when \(4\gamma\ge1\), i.e. \(\gamma\ge1/4\).</p>
+    <p>(b) \(q_*(S,\text{wait})=\gamma[0.8(4)+0.2(0)]=3.2\gamma\ge1\), i.e. \(\gamma\ge1/3.2=5/16=0.3125\).</p>
+    <p>Same rewards, different \(\gamma\), different optimal policy. Patience is worth more when the future counts more.</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag int">Intuition</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p>Spring 25's robot uses \(\gamma=1\). Under the policy <em>fast at cool, slow at warm</em>, the dynamics are: cool, fast → cool (0.5) or warm (0.5), reward +1; warm, slow → cool (0.6) or warm (0.4), reward 0. Overheating is impossible under this policy. (a) Write the Bellman expectation equations for this policy and try to solve them. (b) What happens to iterative policy evaluation from \(V_0=0\)? (c) What does this say about calling this policy “optimal” with \(\gamma=1\)?</p>
+  </div>
+  <div class="solution">
+    <p><strong>(a)</strong> \(v(c)=1+0.5v(c)+0.5v(w)\) and \(v(w)=0.6v(c)+0.4v(w)\). The second gives \(v(w)=v(c)\). Substituting into the first gives \(v(c)=1+v(c)\), a contradiction. There is no finite solution.</p>
+    <p><strong>(b)</strong> \(V_k(\text{cool})=1,\ 1.5,\ 2.05,\ 2.595,\ 3.14,\dots\) grows forever, by about \(6/11\approx0.545\) per sweep (the fraction of time spent in cool, each visit paying +1).</p>
+    <p><strong>(c)</strong> Its expected return is infinite, so with \(\gamma=1\) “optimal value” isn't a finite number. The intuitive answer (fast when cool, slow when warm) only becomes well-posed with \(\gamma&lt;1\), or under an average-reward objective. The exam's two sweeps never reveal this. Always check that \(\gamma=1\) is paired with guaranteed termination.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 21 Q2a.</em> Cells A–B–C–D lie in a row. <strong>left</strong>/<strong>right</strong> are deterministic and cost −1. Moving into the wall at either end leaves you in place and still costs −1. In A the extra action <strong>exit</strong> gives +2 and ends the episode. In D, <strong>exit</strong> gives +10 and ends the episode.</p>
+    <p>(a) With \(\gamma=1\), give \(V^*\) for all four cells. (b) With \(\gamma=0.5\), give \(V^*(A)\) and \(V^*(B)\).</p>
+  </div>
+  <div class="answers">
+    <label>(a) \(V^*(A)\) = <input data-answer="7"></label>
+    <label>\(V^*(B)\) = <input data-answer="8"></label>
+    <label>\(V^*(C)\) = <input data-answer="9"></label>
+    <label>\(V^*(D)\) = <input data-answer="10"></label>
+    <label>(b) \(V^*(A)\) = <input data-answer="2"></label>
+    <label>\(V^*(B)\) = <input data-answer="1"></label>
+  </div>
+  <div class="solution">
+    <p><strong>(a)</strong> With deterministic moves and \(\gamma=1\), \(V^*\) is the best total along a path. D: exit = 10. C: −1 + 10 = 9. B: −1 + 9 = 8 (the A route gives −1 + 7 = 6). A: max(exit 2, right −1 + 8 = 7) = <strong>7</strong>. So A walks to D (3 moves + exit).</p>
+    <p><strong>(b)</strong> D = 10. C = −1 + 0.5(10) = 4. B = max(right: −1 + 0.5(4) = 1, left: −1 + 0.5·V(A)). A = max(exit 2, right: −1 + 0.5·V(B)). Try V(A) = 2: then B's left gives −1 + 1 = 0 &lt; 1, so V(B) = <strong>1</strong>, and A's right gives −1 + 0.5 = −0.5 &lt; 2, so V(A) = <strong>2</strong>. ✓</p>
+    <p>The discount flips A's optimal action from “walk to D” to “exit now”.</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p><em>In the style of Spring 21 Q2c.</em> Same row of cells, \(\gamma=1\), but the reward of A's exit is now an unknown \(x\) (D's exit is still +10). (a) What is the minimum \(x\) that makes <em>exit</em> an optimal action at A? (b) What is the minimum \(x\) that makes <em>left</em> an optimal action at B?</p></div>
+  <div class="answers">
+    <label>(a) \(x_{\min}\) = <input data-answer="7"></label>
+    <label>(b) \(x_{\min}\) = <input data-answer="9"></label>
+  </div>
+  <div class="solution">
+    <p>(a) Compare exiting with the best alternative from A: walk to D, \(-1-1-1+10=7\). Exit is optimal iff \(x\ge7\).</p>
+    <p>(b) At B, left then exit at A gives \(-1+x\). Right toward D gives \(-1-1+10=8\). Left is optimal iff \(x-1\ge8\), i.e. \(x\ge9\).</p>
+    <p>Method: write \(q^*\) for the action you want as a function of \(x\), write the best competitor's \(q^*\), and solve \(\ge\).</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p>Run one full round of policy iteration, \(\gamma=0.5\). Show your work.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>\(s\)</th><th>\(a\)</th><th>\(s'\)</th><th class="num">\(P(s'\mid s,a)\)</th><th class="num">\(R(s,a,s')\)</th></tr></thead>
+      <tbody>
+        <tr><td>X</td><td>stay</td><td>X</td><td class="num">1</td><td class="num">1</td></tr>
+        <tr><td>X</td><td>go</td><td>Y</td><td class="num">0.8</td><td class="num">0</td></tr>
+        <tr><td>X</td><td>go</td><td>X</td><td class="num">0.2</td><td class="num">0</td></tr>
+        <tr><td>Y</td><td>stay</td><td>Y</td><td class="num">0.9</td><td class="num">3</td></tr>
+        <tr><td>Y</td><td>stay</td><td>X</td><td class="num">0.1</td><td class="num">3</td></tr>
+        <tr><td>Y</td><td>back</td><td>X</td><td class="num">1</td><td class="num">0</td></tr>
+      </tbody>
+    </table></div>
+    <p>(a) Evaluate \(\pi_0=\)(X: stay, Y: stay) <em>exactly</em>. (b) Compute \(q_{\pi_0}(X,\text{go})\) and \(q_{\pi_0}(Y,\text{back})\) and write down \(\pi_1\). (c) Evaluate \(\pi_1\) exactly. (d) Improve again: compute \(q_{\pi_1}(X,\text{stay})\) and \(q_{\pi_1}(Y,\text{back})\). Is \(\pi_1\) optimal?</p>
+  </div>
+  <div class="answers">
+    <label>(a) \(v_{\pi_0}(X)\) = <input data-answer="2"></label>
+    <label>\(v_{\pi_0}(Y)\) = <input data-answer="62/11"></label>
+    <label>(b) \(q_{\pi_0}(X,\text{go})\) = <input data-answer="27/11"></label>
+    <label>\(q_{\pi_0}(Y,\text{back})\) = <input data-answer="1"></label>
+    <label>(c) \(v_{\pi_1}(X)\) = <input data-answer="48/19"></label>
+    <label>\(v_{\pi_1}(Y)\) = <input data-answer="108/19"></label>
+    <label>(d) \(q_{\pi_1}(X,\text{stay})\) = <input data-answer="43/19"></label>
+    <label>\(q_{\pi_1}(Y,\text{back})\) = <input data-answer="24/19"></label>
+  </div>
+  <div class="solution">
+    <p><strong>(a)</strong> \(v(X)=1+0.5v(X)\Rightarrow v(X)=2\).<br>
+    \(v(Y)=0.9(3+0.5v(Y))+0.1(3+0.5v(X))=3+0.45v(Y)+0.05(2)\Rightarrow0.55v(Y)=3.1\Rightarrow v(Y)=62/11\approx5.636\).</p>
+    <p><strong>(b)</strong> \(q(X,\text{go})=0.8(0+0.5\cdot\tfrac{62}{11})+0.2(0+0.5\cdot2)=\tfrac{124}{55}+0.2=\tfrac{27}{11}\approx2.455&gt;q(X,\text{stay})=v(X)=2\), so switch to <em>go</em>.<br>
+    \(q(Y,\text{back})=0+0.5(2)=1&lt;62/11\), so keep <em>stay</em>. \(\pi_1=\)(X: go, Y: stay).</p>
+    <p><strong>(c)</strong> \(v(X)=0.8(0.5v(Y))+0.2(0.5v(X))\Rightarrow0.9v(X)=0.4v(Y)\Rightarrow v(X)=\tfrac49v(Y)\).<br>
+    \(v(Y)=3+0.45v(Y)+0.05v(X)\Rightarrow0.55v(Y)-0.05\cdot\tfrac49v(Y)=3\Rightarrow\tfrac{19}{36}v(Y)=3\Rightarrow v(Y)=\tfrac{108}{19}\approx5.684,\ v(X)=\tfrac{48}{19}\approx2.526\).</p>
+    <p>Both values rose (2 → 2.526 and 5.636 → 5.684), as the improvement theorem promises.</p>
+    <p><strong>(d)</strong> \(q(X,\text{stay})=1+0.5\cdot\tfrac{48}{19}=\tfrac{43}{19}\approx2.263&lt;\tfrac{48}{19}\), so keep <em>go</em>. \(q(Y,\text{back})=0.5\cdot\tfrac{48}{19}=\tfrac{24}{19}\approx1.263&lt;\tfrac{108}{19}\), so keep <em>stay</em>. The policy is stable under exact evaluation, so \(\pi_1\) is <strong>optimal</strong>. (Brute force over all 4 policies confirms it.)</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 25 Q2e.</em> A mining drone has states <strong>full</strong> and <strong>low</strong> battery, plus a terminal <strong>dead</strong> state. \(\gamma=0.9\).</p>
+    <ul>
+      <li>full, mine → full (0.6) or low (0.4), reward +2.</li>
+      <li>full, dock → full, reward 0.</li>
+      <li>low, mine → low (0.5) with reward +2, or dead (0.5) with reward −20.</li>
+      <li>low, dock → full, reward 0.</li>
+    </ul>
+    <p>What is the optimal policy? Justify it <em>without</em> running value iteration.</p>
+  </div>
+  <div class="solution">
+    <p><strong>full → mine.</strong> Mining at full has no downside risk (you can't die from full) and pays +2 instead of 0. Docking at full just stays put with nothing gained.</p>
+    <p><strong>low → dock.</strong> Mining at low has expected immediate reward \(0.5(2)+0.5(-20)=-9\), and half the time it ends the episode, throwing away all future mining. Docking costs nothing now and returns you to <em>full</em>, a high-value state. Waiting one step costs only a factor of \(\gamma=0.9\).</p>
+    <p>Check (if you want it): under (mine, dock), \(V^*(\text{full})=250/17\approx14.71\) and \(V^*(\text{low})=225/17\approx13.24\). Then \(q^*(\text{low},\text{mine})=-9+0.9(0.5)(13.24)\approx-3.04\), far below 13.24. With different probabilities or rewards the answer could change, so name the trade-off you are relying on.</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0003-bellman-expectation-policy-evaluation.html">← Prev: Bellman expectation</a>
+  <a href="../index.html">Course index</a>
+  <a href="../reference/formula-sheet.html">Formula sheet</a>
+  <span class="spacer"></span>
+  <a href="0005-value-iteration.html">Next: Value iteration →</a>
+</nav>
+
+</main>
+</body>
+</html>

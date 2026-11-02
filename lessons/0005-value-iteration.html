@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L5 · Value Iteration</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0005">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 5 of 9</p>
+  <h1>Value iteration &amp; choosing a planner</h1>
+  <p class="meta">≈ 13 min read · 13 questions · Slides 3 (Bellman Equations &amp; DP), pp. 29–39</p>
+  <nav class="lesson-nav">
+    <a href="0004-optimality-policy-iteration.html">← Prev: Policy iteration</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0006-monte-carlo-prediction.html">Next: Monte Carlo prediction →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#planner">PI vs VI</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>“Perform two steps of value iteration” appears in every MT1</strong>, always 8–12 points: Fall 19 Q1c (with \(R(s)\)), Spring 21 Q2f (from a <em>given</em> starting table), Spring 23 Q2b (reward on entering \(s'\)), Spring 25 Q2c (with \(R(s,a,s')\)). It is always followed by “extract the policy, is it optimal?”. Spring 21 Q2b also asked “how many steps of VI until \(V^*((1,1))\) is computed?”. The algorithm stays the same; the reward convention and starting table change from year to year.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Why stop evaluating early?</h3>
+<p>Policy iteration fully evaluates every policy before improving it, which can take many sweeps. Good action choices often show up long before the values settle. <strong>Value iteration</strong> takes this to the extreme: one backup per state per sweep, and the backup itself takes the max over actions. Improvement and (truncated) evaluation happen in a single step.</p>
+
+<h3>The algorithm (synchronous)</h3>
+<ol>
+  <li>Initialise \(V_0=0\) everywhere, terminal entries included (unless the question gives a different starting table).</li>
+  <li>For every <em>nonterminal</em> \(s\), compute \(V_{k+1}(s)=\max_a[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V_k(s')]\) using <strong>only the old table</strong> \(V_k\). In code this means keeping two copies.</li>
+  <li>Replace the table after the full sweep. Terminal entries stay 0.</li>
+  <li>Stop when the largest change in a sweep, \(\max_s|V_{k+1}(s)-V_k(s)|\), is small. Then extract the greedy policy from the final table.</li>
+</ol>
+<p>Updating <em>in place</em> (each new value immediately used by later states in the same sweep) is a valid asynchronous variant that also converges. Its intermediate numbers are different, though. Exams expect synchronous updates unless they say otherwise.</p>
+
+<h3>What \(V_k\) means</h3>
+<p>Starting from \(V_0=0\), \(V_k(s)\) is the <strong>best expected discounted sum of the first \(k\) rewards</strong>: the optimal value of a \(k\)-step problem. Two consequences:</p>
+<ul>
+  <li><strong>Propagation:</strong> a reward that is \(m\) transitions away first shows up in \(V_k(s)\) at sweep \(k=m\). In a deterministic grid with \(\gamma=1\), \(V_k(\text{start})\) reaches \(V^*\) at the sweep equal to the number of transitions on the best path (Spring 21 Q2b: 3 moves + exit = 4 sweeps).</li>
+  <li>An intermediate \(V_k\) is in general <em>not</em> the value of any particular policy. Don't call it “the value of the greedy policy”.</li>
+</ul>
+
+<h3>The policy converges before the values</h3>
+<p>On the slides' grid the greedy actions are already (up/right, right, up) at \(V_2\), but the values keep creeping toward \(v_*\) for many more sweeps (p. 32). If you only want the policy, you can stop early. But one unchanged sweep is <em>evidence</em>, not proof. To <strong>certify</strong> a policy, evaluate it exactly and check that greedy improvement leaves it unchanged (the PI stability test from <a href="0004-optimality-policy-iteration.html">Lesson 4</a>).</p>
+
+<h3>Q-value iteration</h3>
+<p>You can run the same recursion on action values: \(Q_{k+1}(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\max_{a'}Q_k(s',a')\). It tracks VI exactly, with \(\max_aQ_k(s,a)=V_k(s)\). The benefit: picking the greedy action from a stored \(Q\) table needs <strong>no model</strong>, just \(\arg\max_aQ(s,a)\). The update itself still averages over \(\mathcal{T}\), so it still needs the model. Q-learning (bonus lesson) replaces that expectation with sampled transitions.</p>
+
+<h3>The same update in exam notation</h3>
+<p>The algorithm never changes; only where the reward sits does:</p>
+<ul>
+  <li>\(\mathcal{R}(s,a)\) (slides): \(\max_a[\mathcal{R}(s,a)+\gamma\sum\mathcal{T}V_k]\).</li>
+  <li>\(R(s,a,s')\) or “reward on entering \(s'\)” (Spring 21/23/25): \(\max_a\sum_{s'}P(s'\mid s,a)[R(s,a,s')+\gamma V_k(s')]\). The reward goes inside the sum.</li>
+  <li>\(R(s)\) (Fall 19): \(R(s)+\gamma\max_a\sum_{s'}P(s'\mid s,a)V_k(s')\). The reward goes outside the max, because you collect it whatever you do.</li>
+</ul>
+
+<h3>Generalised policy iteration</h3>
+<p>Evaluation pushes the values toward \(v_\pi\). Improvement pushes the policy toward greedy w.r.t. the values. <strong>GPI</strong> is any interleaving of the two. PI does full evaluation then improvement. VI does a single max-backup per state. In between is PI with a few evaluation sweeps per improvement. With an exact model, <em>asynchronous</em> updates (any order, in place) still converge as long as every state keeps getting updated (p. 37).</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Value iteration (three reward conventions)</span>
+  \[V_{k+1}(s)\leftarrow\max_{a}\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V_k(s')\Big]\]
+  \[V_{k+1}(s)\leftarrow\max_{a}\sum_{s'}P(s'\mid s,a)\big[R(s,a,s')+\gamma V_k(s')\big]\qquad V_{k+1}(s)\leftarrow R(s)+\gamma\max_{a}\sum_{s'}P(s'\mid s,a)V_k(s')\]
+  <p class="note">Synchronous: every term on the right uses the old table \(V_k\). Terminal \(V\equiv0\). <a href="../reference/formula-sheet.html#value-iteration">Formula sheet →</a> · <a href="../reference/formula-sheet.html#reward-conventions">Conventions →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Greedy policy extraction from the final table</span>
+  \[\pi(s)=\arg\max_{a}\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V(s')\Big]\]
+</div>
+
+<div class="formula">
+  <span class="label">Q-value iteration</span>
+  \[Q_{k+1}(s,a)\leftarrow\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\max_{a'}Q_k(s',a'),\qquad \max_a Q_k(s,a)=V_k(s)\]
+</div>
+
+<div class="formula">
+  <span class="label">Stopping rule and cost</span>
+  \[\text{stop when }\max_s|V_{k+1}(s)-V_k(s)|&lt;\theta\qquad\text{one sweep}\approx|\mathcal{S}|^2|\mathcal{A}|\qquad\text{exact policy solve}\approx|\mathcal{S}|^3\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: VI on the 2×2 grid</h2>
+<p>Same grid as Lessons 3–4: (1,1) start, (2,1) right of it, (1,2) above it, goal (2,2). Intended move 0.8, perpendicular slips 0.1 each, blocked = stay. +1 on entering the goal, −0.04 otherwise, \(\gamma=0.5\), synchronous, \(V_0=0\).</p>
+<p><strong>Sweep 1</strong> (all successor values 0, so \(V_1\) = best expected immediate reward). At (1,2), <em>right</em> enters the goal with 0.8: \(0.8(1)+0.1(-0.04)+0.1(-0.04)=0.792\). Same at (2,1) with <em>up</em>. At (1,1) every action pays −0.04.</p>
+<p><strong>Sweep 2 at (1,1)</strong>, every action scored against the same \(V_1\):</p>
+\[\text{up: } -0.04+0.5\big[0.8(0.792)+0.1(-0.04)+0.1(0.792)\big]=0.3144\]
+<p>where 0.8 goes to (1,2), the 0.1 slip left bumps back to (1,1), and the 0.1 slip right goes to (2,1). <em>Right</em> also scores 0.3144 by symmetry. <em>Down</em> and <em>left</em> score −0.0184. So \(V_2((1,1))=0.3144\), with up and right tied.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Table</th><th class="num">(1,1)</th><th class="num">(1,2)</th><th class="num">(2,1)</th><th class="num">Terminal</th></tr></thead>
+  <tbody>
+    <tr><td>\(V_1\)</td><td class="num">−0.04</td><td class="num">0.792</td><td class="num">0.792</td><td class="num">0</td></tr>
+    <tr><td>\(V_2\)</td><td class="num">0.3144</td><td class="num">0.8296</td><td class="num">0.8296</td><td class="num">0</td></tr>
+    <tr><td>\(V_3\)</td><td class="num">0.34904</td><td class="num">0.8492</td><td class="num">0.8492</td><td class="num">0</td></tr>
+    <tr><td>\(v_*\)</td><td class="num">199/550 ≈ 0.36182</td><td class="num">469/550 ≈ 0.85273</td><td class="num">469/550 ≈ 0.85273</td><td class="num">0</td></tr>
+  </tbody>
+  <caption>Slides 3, p. 32. Greedy actions from \(V_2\) on: (1,1) up/right, (1,2) right, (2,1) up. \(v_*\) equals the PI result from Lesson 4.</caption>
+</table></div>
+<p>From \(V_2\) onward the greedy actions no longer change, but the values are still moving. That is the “policy converges before the values” effect.</p>
+
+<h2 id="planner"><span class="num">4</span>Choosing a planner: PI or VI?</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Situation</th><th>Tends to favour</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Many actions per state</td><td>Policy iteration</td><td>Evaluation sweeps use one action per state. All actions are compared only at improvement.</td></tr>
+    <tr><td>Many states</td><td>VI, or PI with a few evaluation sweeps</td><td>An exact solve costs ≈ \(|\mathcal{S}|^3\). A sweep costs ≈ \(|\mathcal{S}|^2|\mathcal{A}|\), less with sparse transitions.</td></tr>
+    <tr><td>\(\gamma\) close to 1</td><td>Policy iteration</td><td>VI's worst-case error shrinks only by a factor \(\gamma\) per sweep. PI usually needs few rounds.</td></tr>
+    <tr><td>Need a certified optimal policy</td><td>Policy iteration</td><td>It stops at a policy that passes its own stability test.</td></tr>
+  </tbody>
+  <caption>Slides 3, p. 35. No universal winner: count total work. A PI round and a VI sweep are different amounts of work.</caption>
+</table></div>
+<p>Both need the model (\(\mathcal{T}\), \(\mathcal{R}\)) for their backups. Only the final action selection from a stored \(Q\) table is model-free. When the model is unknown you need the sample-based methods of Lessons 6–9.</p>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Synchronous means two copies.</strong> Every candidate action at every state uses the same old \(V_k\). Using a value you already updated this sweep is in-place VI and gives different numbers (Q10). Exams expect synchronous unless they say otherwise.</li>
+  <li><strong>Read the starting table.</strong> \(V_0\) isn't always 0. Fall 19 started with \(V_0(C)=1\), and Spring 21 Q2f gave a full table. Terminal entries are 0 and are never backed up.</li>
+  <li><strong>\(R(s)\) goes outside the max.</strong> With Fall 19's convention, \(V_{k+1}(s)=R(s)+\gamma\max_a\sum PV_k\). Putting \(R(s)\) inside each action's sum gives the same max only by luck. Don't mix conventions.</li>
+  <li><strong>Max over expected values, not outcomes.</strong> Average over \(s'\) inside each action, then compare actions. The agent can't pick the lucky outcome.</li>
+  <li><strong>Exam shortcut: reuse policy-evaluation work.</strong> If an earlier part evaluated “always move” from the same table, those numbers are VI's scores for <em>move</em>. Only compute the other actions (Fall 19, Spring 25 solutions do this).</li>
+  <li><strong>Negative living rewards make \(V_k\) nonzero at once.</strong> “When does the goal's reward reach the start?” means counting transitions on the best path, not watching for the first nonzero entry (Q7).</li>
+  <li><strong>An unchanged greedy policy is not proof of optimality.</strong> The Spring 23 solution says “optimal since the policy did not change between iterations”. Spring 21 Q2h answers “No” because more sweeps change it. To be safe, evaluate the policy and run the improvement test, or argue the values have converged.</li>
+  <li><strong>Report ties.</strong> If two actions share the max (up/right at (1,1)), both are greedy. Say so rather than picking one silently.</li>
+  <li><strong>Greedy from Q is model-free; the Q-VI update is not.</strong> Slide 33's exact wording, and a favourite MCQ.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p>Slides <a href="../3%20-%20Bellman%20Equations%20and%20Dynamic%20Programming.pdf">3 – Bellman Equations and Dynamic Programming</a>, pp. 29–39 (p. 39 has the alternative reward forms). For depth: Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=104">§4.4 Value Iteration</a> (p. 82) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=108">§4.6 Generalized Policy Iteration</a> (p. 86). <a href="http://incompleteideas.net/book/RLbook2020.pdf">Online copy</a>. Video: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lecture 3 (Planning by DP)</a>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude about anything unclear. Try pasting your two-sweep table for a past-paper VI question (Spring 25 Q2c, Spring 23 Q2b) and ask it to find the first wrong cell.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 13/4).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which line is the (synchronous) value-iteration update?</p></div>
+  <ol class="opts">
+    <li data-key="a">\(V_{k+1}(s)=\sum_a\pi(a\mid s)\big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V_k(s')\big]\)</li>
+    <li data-key="b">\(V_{k+1}(s)=\sum_{s'}\mathcal{T}(s,a,s')\max_a\big[\mathcal{R}(s,a)+\gamma V_k(s')\big]\)</li>
+    <li data-key="c">\(V_{k+1}(s)=\max_a\big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')V_k(s')\big]\)</li>
+    <li data-key="d">\(V_{k+1}(s)=\max_a\mathcal{R}(s,a)+\gamma\max_{s'}V_k(s')\)</li>
+  </ol>
+  <div class="solution"><p>(c): for each action, average over next states; then take the best action. (a) is iterative <em>policy evaluation</em> (no max). (b) takes the max inside the outcome sum, so it chooses a different action per outcome, which the agent can't do. (d) maximises over next states, as if the agent controlled the dice.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Starting from \(V_0=0\), what does \(V_k(s)\) represent after \(k\) synchronous VI sweeps?</p></div>
+  <ol class="opts">
+    <li data-key="a">The best expected discounted sum of the first k rewards</li>
+    <li data-key="b">The exact value of the greedy policy after k sweeps</li>
+    <li data-key="c">The value of the initial policy evaluated for k sweeps</li>
+    <li data-key="d">The optimal value v* rounded to exactly k decimal places</li>
+  </ol>
+  <div class="solution"><p>\(V_k\) is the optimal value of the \(k\)-step-horizon problem. That is why a reward \(m\) transitions away first appears at sweep \(m\). It is generally <em>not</em> the value of any fixed policy, so (b) is wrong. As \(k\to\infty\) (with \(\gamma&lt;1\)), \(V_k\to v_*\).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Why does the slides' VI need two copies of the value table? What changes if you update in place, and what happens to terminal entries?</p></div>
+  <div class="solution">
+    <p><strong>Two copies:</strong> synchronous VI defines \(V_{k+1}\) entirely from \(V_k\). While you sweep, the old table must stay intact so that every state (and every candidate action) reads the same \(V_k\). New values go into a second table that replaces the old one after the sweep.</p>
+    <p><strong>In place:</strong> a state updated later in the sweep uses values already updated earlier in the same sweep. This is a valid asynchronous variant, often faster, and it still converges with an exact model if every state keeps being updated. But the numbers depend on the update order and won't match a synchronous answer key.</p>
+    <p><strong>Terminals:</strong> initialised to 0 and never backed up. They stay 0 (no reward follows termination).</p>
+  </div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>On the slides' grid, the greedy actions from \(V_2\) and \(V_3\) are identical, but the values are still changing. What can you conclude?</p></div>
+  <ol class="opts">
+    <li data-key="a">The values have converged, so V3 already equals v* exactly</li>
+    <li data-key="b">Value iteration has failed, because policies must change every sweep</li>
+    <li data-key="c">The greedy policy is certainly optimal, with no further checking</li>
+    <li data-key="d">The policy may have converged; certify it by evaluating it</li>
+  </ol>
+  <div class="solution"><p>The policy often settles before the values (p. 32). Here it is in fact optimal, but “unchanged for one sweep” doesn't prove that in general. Certify by evaluating the policy and checking that greedy improvement leaves it unchanged. (a) is false: \(V_3((1,1))=0.34904\ne0.36182\).</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A known-model MDP has 20 states and 500 actions per state. Which planner does the slides' table favour, and why?</p></div>
+  <ol class="opts">
+    <li data-key="a">Value iteration, because its sweeps are cheaper when actions are many</li>
+    <li data-key="b">Policy iteration, because evaluation sweeps use only one action per state</li>
+    <li data-key="c">Value iteration, because policy iteration cannot handle more than two actions</li>
+    <li data-key="d">Policy iteration, because value iteration needs the model and it doesn't</li>
+  </ol>
+  <div class="solution"><p>Each VI sweep compares all 500 actions at every state (cost ≈ \(|\mathcal{S}|^2|\mathcal{A}|\)). PI's evaluation only follows the current action, and all actions are compared only at the (few) improvement steps. With just 20 states, an exact \(|\mathcal{S}|^3\) solve is also cheap. (d) is false: both need the model.</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In Q-value iteration, which step can be done <em>without</em> the model?</p></div>
+  <ol class="opts">
+    <li data-key="a">Choosing the greedy action from a stored Q table</li>
+    <li data-key="b">Computing the expected update for Q at each pair</li>
+    <li data-key="c">Averaging over next states to form the backup target</li>
+    <li data-key="d">Computing the expected immediate reward for every single action</li>
+  </ol>
+  <div class="solution"><p>\(\pi(s)=\arg\max_aQ(s,a)\) is a table lookup. Compare extracting a policy from \(V\), which needs \(\mathcal{R}\) and \(\mathcal{T}\) for the one-step lookahead. The Q-VI <em>update</em> still needs \(\mathcal{R}(s,a)\) and \(\mathcal{T}(s,a,s')\) (b, c, d). Q-learning replaces that expectation with sampled transitions.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 21 Q2b.</em> Cells 1–5 lie in a row. Moves left/right are deterministic, and bumping a wall means you stay. In cell 5 the action <strong>exit</strong> gives +1 and ends the episode. \(\gamma=1\). Synchronous VI from \(V_0=0\).</p>
+    <p>(a) With zero living reward, at which sweep \(k\) does \(V_k(1)\) first become nonzero? (b) Now every move pays −0.1. Give \(V_2(1)\), \(V^*(1)\), and the first sweep at which \(V_k(1)=V^*(1)\).</p>
+  </div>
+  <div class="answers">
+    <label>(a) \(k\) = <input data-answer="5"></label>
+    <label>(b) \(V_2(1)\) = <input data-answer="-0.2"></label>
+    <label>\(V^*(1)\) = <input data-answer="0.6"></label>
+    <label>\(k\) = <input data-answer="5"></label>
+  </div>
+  <div class="solution">
+    <p><strong>(a)</strong> The +1 sits 5 transitions from cell 1 (4 moves + exit). After sweep \(k\), cells within \(k\) transitions of the exit hold 1: sweep 1 gives cell 5, sweep 2 cell 4, …, sweep <strong>5</strong> cell 1.</p>
+    <p><strong>(b)</strong></p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Sweep</th><th class="num">1</th><th class="num">2</th><th class="num">3</th><th class="num">4</th><th class="num">5</th></tr></thead>
+      <tbody>
+        <tr><td>\(V_1\)</td><td class="num">−0.1</td><td class="num">−0.1</td><td class="num">−0.1</td><td class="num">−0.1</td><td class="num">1</td></tr>
+        <tr><td>\(V_2\)</td><td class="num">−0.2</td><td class="num">−0.2</td><td class="num">−0.2</td><td class="num">0.9</td><td class="num">1</td></tr>
+        <tr><td>\(V_3\)</td><td class="num">−0.3</td><td class="num">−0.3</td><td class="num">0.8</td><td class="num">0.9</td><td class="num">1</td></tr>
+        <tr><td>\(V_4\)</td><td class="num">−0.4</td><td class="num">0.7</td><td class="num">0.8</td><td class="num">0.9</td><td class="num">1</td></tr>
+        <tr><td>\(V_5\)</td><td class="num">0.6</td><td class="num">0.7</td><td class="num">0.8</td><td class="num">0.9</td><td class="num">1</td></tr>
+      </tbody>
+    </table></div>
+    <p>\(V_2(1)=-0.2\): with negative living reward \(V_k(1)\) is nonzero from sweep 1, but that's just the cost of \(k\) moves. \(V^*(1)=-0.1\times4+1=0.6\), reached at sweep <strong>5</strong>. The number of sweeps equals the number of transitions on the best path.</p>
+  </div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Fall 19 Q1c (reward for being in a state).</em> States A, B, C have \(R(A)=-1\), \(R(B)=0\), \(R(C)=3\), using \(V(s)=R(s)+\gamma\max_a\sum_{s'}P(s'\mid s,a)V(s')\). Action <strong>move</strong> goes A→B, B→C, C→A with probability 0.75 and stays put with 0.25. Action <strong>stay</strong> stays with probability 1. \(\gamma=0.5\), \(V_0=0\). Perform two sweeps of VI and give the greedy action at each state after sweep 2.</p>
+  </div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Sweep</th><th>V(A)</th><th>V(B)</th><th>V(C)</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><input data-answer="-1"></td><td><input data-answer="0"></td><td><input data-answer="3"></td></tr>
+      <tr><td>2</td><td><input data-answer="-1.125"></td><td><input data-answer="1.125"></td><td><input data-answer="4.5"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p><strong>Sweep 1:</strong> all \(V_0=0\), so \(V_1(s)=R(s)\): \((-1,\ 0,\ 3)\).</p>
+    <p><strong>Sweep 2</strong> (\(R(s)\) outside the max, every sum uses \(V_1\)):<br>
+    A: move \(0.75(0)+0.25(-1)=-0.25\), stay \(-1\). So \(V_2(A)=-1+0.5(-0.25)=-1.125\), greedy <em>move</em>.<br>
+    B: move \(0.75(3)+0.25(0)=2.25\), stay \(0\). So \(V_2(B)=0+0.5(2.25)=1.125\), greedy <em>move</em>.<br>
+    C: move \(0.75(-1)+0.25(3)=0\), stay \(3\). So \(V_2(C)=3+0.5(3)=4.5\), greedy <em>stay</em>.</p>
+    <p>A pays −1 whatever it does, because \(R(A)\) sits outside the max. The action only decides where you go next.</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 25 Q2c.</em> A hiker is at <strong>L</strong> (low camp) or <strong>H</strong> (high camp). <strong>D</strong> is terminal with value 0. \(\gamma=0.5\). Show your work.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>\(s\)</th><th>\(a\)</th><th>\(s'\)</th><th class="num">\(P(s'\mid s,a)\)</th><th class="num">\(R(s,a,s')\)</th></tr></thead>
+      <tbody>
+        <tr><td>L</td><td>rest</td><td>L</td><td class="num">1</td><td class="num">0</td></tr>
+        <tr><td>L</td><td>climb</td><td>H</td><td class="num">0.8</td><td class="num">−1</td></tr>
+        <tr><td>L</td><td>climb</td><td>L</td><td class="num">0.2</td><td class="num">−1</td></tr>
+        <tr><td>H</td><td>push</td><td>D (summit)</td><td class="num">0.5</td><td class="num">+20</td></tr>
+        <tr><td>H</td><td>push</td><td>H</td><td class="num">0.3</td><td class="num">−1</td></tr>
+        <tr><td>H</td><td>push</td><td>D (fall)</td><td class="num">0.2</td><td class="num">−20</td></tr>
+        <tr><td>H</td><td>descend</td><td>L</td><td class="num">1</td><td class="num">0</td></tr>
+      </tbody>
+    </table></div>
+    <p>(a) Perform two sweeps of VI from \(V_0=0\) and give the greedy action after each sweep. (b) Is the greedy policy after sweep 2 optimal? Evaluate it exactly and apply the improvement test.</p>
+  </div>
+  <div class="answers">
+    <label>(a) \(V_1(L)\) = <input data-answer="0"></label>
+    <label>\(V_1(H)\) = <input data-answer="5.7"></label>
+    <label>\(V_2(L)\) = <input data-answer="1.28"></label>
+    <label>\(V_2(H)\) = <input data-answer="6.555"></label>
+    <label>(b) \(v_\pi(L)\) = <input data-answer="286/153"></label>
+    <label>\(v_\pi(H)\) = <input data-answer="114/17"></label>
+  </div>
+  <div class="solution">
+    <p><strong>Sweep 1</strong> (successors all 0):<br>
+    L: rest \(=0\), climb \(=0.8(-1)+0.2(-1)=-1\). So \(V_1(L)=0\) (<em>rest</em>).<br>
+    H: push \(=0.5(20)+0.3(-1)+0.2(-20)=5.7\), descend \(=0\). So \(V_1(H)=5.7\) (<em>push</em>).</p>
+    <p><strong>Sweep 2</strong> (use \(V_1\)):<br>
+    L: rest \(=0+0.5(0)=0\). Climb \(=0.8(-1+0.5\cdot5.7)+0.2(-1+0.5\cdot0)=0.8(1.85)-0.2=1.28\). So \(V_2(L)=1.28\) (<em>climb</em>).<br>
+    H: push \(=0.5(20+0)+0.3(-1+0.5\cdot5.7)+0.2(-20+0)=10+0.555-4=6.555\). Descend \(=0+0.5(0)=0\). So \(V_2(H)=6.555\) (<em>push</em>).</p>
+    <p>The greedy action at L flipped from rest to climb once H's value had propagated down one level.</p>
+    <p><strong>(b)</strong> Evaluate \(\pi=\)(climb, push): \(v(H)=5.7+0.5(0.3)v(H)\), so \(v(H)=5.7/0.85=114/17\approx6.706\). Then \(v(L)=-1+0.4v(H)+0.1v(L)\), so \(0.9v(L)=-1+0.4\cdot\tfrac{114}{17}\) and \(v(L)=286/153\approx1.869\).<br>
+    Improvement test: \(q(L,\text{rest})=0.5(1.869)=0.935&lt;1.869\) and \(q(H,\text{descend})=0.5(1.869)=0.935&lt;6.706\). The policy is stable, so it is <strong>optimal</strong>, with \(v_*=(1.869,\ 6.706)\). Note that \(V_3=(1.75,\ 6.683)\) is still short of \(v_*\) even though the policy hasn't moved since sweep 2.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same hiker MDP, \(V_0=0\). Do <strong>one in-place sweep</strong>, updating H first and then L, where L uses the <em>new</em> \(V(H)\). Also give the synchronous \(V_1(L)\) for comparison.</p></div>
+  <div class="answers">
+    <label>in-place \(V(H)\) = <input data-answer="5.7"></label>
+    <label>in-place \(V(L)\) = <input data-answer="1.28"></label>
+    <label>synchronous \(V_1(L)\) = <input data-answer="0"></label>
+  </div>
+  <div class="solution">
+    <p>H first: \(\max(5.7,\ 0)=5.7\), the same as synchronous since all its successors are still 0. Then L uses \(V(H)=5.7\): climb \(=0.8(-1+0.5\cdot5.7)+0.2(-1+0)=1.28&gt;0\), so \(V(L)=1.28\).</p>
+    <p>Synchronous VI gives \(V_1(L)=0\), because it must use the <em>old</em> \(V_0(H)=0\). In-place spread information faster here, but it is a different algorithm with different intermediate numbers. On an exam, use synchronous unless told otherwise.</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p>Q-value iteration, \(\gamma=0.5\), \(Q_0=0\). States U, W and actions a, b:</p>
+    <ul>
+      <li>U, a → U, reward 1.</li>
+      <li>U, b → W, reward 0.</li>
+      <li>W, a → W (0.5) or U (0.5), reward 2 either way.</li>
+      <li>W, b → U, reward 4.</li>
+    </ul>
+    <p>Compute \(Q_2\) for all four pairs and the greedy action at each state.</p>
+  </div>
+  <div class="answers">
+    <label>\(Q_2(U,a)\) = <input data-answer="3/2"></label>
+    <label>\(Q_2(U,b)\) = <input data-answer="2"></label>
+    <label>\(Q_2(W,a)\) = <input data-answer="13/4"></label>
+    <label>\(Q_2(W,b)\) = <input data-answer="9/2"></label>
+  </div>
+  <div class="solution">
+    <p><strong>\(Q_1\)</strong> = expected immediate reward: \(Q_1(U,a)=1,\ Q_1(U,b)=0,\ Q_1(W,a)=2,\ Q_1(W,b)=4\). So \(\max Q_1(U,\cdot)=1\) and \(\max Q_1(W,\cdot)=4\).</p>
+    <p><strong>\(Q_2\):</strong><br>
+    \(Q_2(U,a)=1+0.5(1)=1.5\)<br>
+    \(Q_2(U,b)=0+0.5(4)=2\)<br>
+    \(Q_2(W,a)=2+0.5[0.5(4)+0.5(1)]=3.25\)<br>
+    \(Q_2(W,b)=4+0.5(1)=4.5\)</p>
+    <p>Greedy: U → <em>b</em>, W → <em>b</em>. Check against plain VI: \(V_2(U)=\max(1.5,2)=2\) and \(V_2(W)=4.5\), i.e. \(\max_aQ_k=V_k\). Notice that U's best action switched from a (immediate +1) to b once W's +4 became visible.</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>After two VI sweeps you extract a greedy policy, and it matches the policy from sweep 1. A classmate writes: “This is the optimal policy, since it did not change.” Grade the claim (full, partial or no credit) and describe a procedure that <em>does</em> certify optimality.</p></div>
+  <div class="solution">
+    <p><strong>Partial credit at best.</strong> A stable greedy policy over a few sweeps is evidence, not proof. The values are still changing and could later flip an action. In the hiker MDP (Q9), the sweep-1 policy (rest, push) changed at sweep 2. Spring 21 Q2h's official answer is “No: further VI updates change the policy.” (The Spring 23 key accepted the “did not change” argument, so it's a borderline call. Don't rely on it.)</p>
+    <p><strong>Certify:</strong> evaluate the extracted policy <em>exactly</em> (linear system) and run one greedy improvement step with those values. If no action changes (keeping current actions on ties), then \(v_\pi\) satisfies the Bellman optimality equation and \(\pi\) is optimal. Alternatively, run VI until the maximum change is tiny and then argue near-optimality.</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 21 Q2f (start from given values).</em> States A, B, C lie in a row, with terminal T to the right of C. Actions <strong>left</strong>/<strong>right</strong> move in the intended direction with probability 0.8 and in the <em>opposite</em> direction with 0.2. Moving left from A bumps the wall (stay in A). Moving right from C enters T. Rewards: +1 on entering T, −0.1 for every other transition. \(\gamma=0.5\). Start from the given table \(V_0=(A{:}\,-0.2,\ B{:}\,0.1,\ C{:}\,0.6)\), \(V(T)=0\). Perform two synchronous sweeps and give the greedy policy after sweep 2.</p>
+  </div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Sweep</th><th>V(A)</th><th>V(B)</th><th>V(C)</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>−0.2</td><td>0.1</td><td>0.6</td></tr>
+      <tr><td>1</td><td><input data-answer="-0.08" data-tol="0.0005"></td><td><input data-answer="0.12" data-tol="0.0005"></td><td><input data-answer="0.79" data-tol="0.0005"></td></tr>
+      <tr><td>2</td><td><input data-answer="-0.06" data-tol="0.0005"></td><td><input data-answer="0.208" data-tol="0.0005"></td><td><input data-answer="0.792" data-tol="0.0005"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p><strong>Sweep 1</strong> (use \(V_0\)):<br>
+    A: right \(0.8(-0.1+0.5\cdot0.1)+0.2(-0.1+0.5\cdot(-0.2))=-0.04-0.04=-0.08\). Left \(0.8(-0.1+0.5\cdot(-0.2))+0.2(-0.1+0.5\cdot0.1)=-0.16-0.01=-0.17\). So \(V_1(A)=-0.08\).<br>
+    B: right \(0.8(-0.1+0.5\cdot0.6)+0.2(-0.1+0.5\cdot(-0.2))=0.16-0.04=0.12\). Left \(0.8(-0.2)+0.2(0.2)=-0.12\). So \(V_1(B)=0.12\).<br>
+    C: right \(0.8(1+0)+0.2(-0.1+0.5\cdot0.1)=0.8-0.01=0.79\). Left \(0.8(-0.05)+0.2(1)=0.16\). So \(V_1(C)=0.79\).</p>
+    <p><strong>Sweep 2</strong> (use \(V_1\)):<br>
+    A: right \(0.8(-0.1+0.5\cdot0.12)+0.2(-0.1+0.5\cdot(-0.08))=-0.032-0.028=-0.06\). Left \(=-0.12\). So \(V_2(A)=-0.06\).<br>
+    B: right \(0.8(-0.1+0.5\cdot0.79)+0.2(-0.1+0.5\cdot(-0.08))=0.236-0.028=0.208\). Left \(=-0.053\). So \(V_2(B)=0.208\).<br>
+    C: right \(0.8(1)+0.2(-0.1+0.5\cdot0.12)=0.8-0.008=0.792\). Left \(=0.168\). So \(V_2(C)=0.792\).</p>
+    <p>Greedy after sweep 2: <strong>right</strong> in all three states. The given \(V_0\) is not 0, so sweep 1 is not just “expected immediate reward”. Use the table you are handed.</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0004-optimality-policy-iteration.html">← Prev: Policy iteration</a>
+  <a href="../index.html">Course index</a>
+  <a href="../reference/formula-sheet.html">Formula sheet</a>
+  <span class="spacer"></span>
+  <a href="0006-monte-carlo-prediction.html">Next: Monte Carlo prediction →</a>
+</nav>
+
+</main>
+</body>
+</html>

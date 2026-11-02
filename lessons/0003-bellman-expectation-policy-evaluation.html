@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L3 · Policy Evaluation</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0003">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 3 of 9</p>
+  <h1>Bellman expectation &amp; policy evaluation</h1>
+  <p class="meta">≈ 14 min read · 14 questions · Slides 3 (Bellman Equations and DP, pp. 1–19 and appendix p. 39)</p>
+  <nav class="lesson-nav">
+    <a href="0002-returns-and-values.html">← Prev: Returns &amp; values</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0004-optimality-policy-iteration.html">Next: Optimality &amp; policy iteration →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#conventions">Reward conventions</a> · <a href="#example">Worked example</a> · <a href="#technique">Exam technique</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p>This is the <strong>most reliable block of points on MT1</strong>. Two sweeps of iterative policy evaluation: Fall 19 Q1a (12 pts), Spring 23 Q2a (12 pts), Spring 25 Q2b (8 pts), and one sweep from a given table in Spring 21 Q2d (8 pts). <strong>Exact values via a linear system</strong> (“do not use an iterative method”): Fall 19 Q1e (12 pts), Spring 21 Q2e (9 pts). Every paper uses a <em>different reward convention</em>, so learn to place the reward correctly.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Prediction vs control</h3>
+<p><strong>Prediction</strong> (policy evaluation) computes the state and action values of a <em>fixed</em> policy. <strong>Control</strong> finds a policy with higher expected return (Lessons 4–5). We could evaluate a policy by averaging sampled returns, but that has sample variance and can't handle the infinite tail of a continuing task. With a known model, we can instead exploit the Markov structure: different routes reach the same state, and from there the same policy faces the same future. So <em>store one value per state and reuse it</em>. That's dynamic programming.</p>
+
+<h3>From the return recursion to a Bellman equation</h3>
+<p>Start from \(G_t=R_{t+1}+\gamma G_{t+1}\) and take expectations. Conditioning on the first action and using the Markov property (the expected return from \(S_{t+1}=s'\) is just \(v_\pi(s')\)) gives:</p>
+<ul>
+  <li><strong>Action value from state values:</strong> \(q_\pi(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,v_\pi(s')\). Expected immediate reward plus discounted expected continuation.</li>
+  <li><strong>State value from action values:</strong> \(v_\pi(s)=\sum_a\pi(a\mid s)\,q_\pi(s,a)\), or \(v_\pi(s)=q_\pi(s,\pi(s))\) for a deterministic policy.</li>
+</ul>
+<p>Substitute one into the other and you get the <strong>Bellman expectation equation</strong>: each state's value written in terms of its successors' values. There is one equation per state, and the same unknowns appear on both sides.</p>
+
+<h3>Backups and backup diagrams</h3>
+<p>A <strong>backup</strong> carries value information from successors up to the state (or state-action pair) being evaluated. In the diagram for \(v_\pi(s)\), the root \(s\) first branches over <em>actions</em> (weighted by the policy \(\pi\)), and each action then branches over \((r,s')\) (weighted by the model \(\mathcal{M}\)). In the diagram for \(q_\pi(s,a)\) the action is already fixed, so the <em>model</em> branches first and the <em>policy</em> picks \(a'\) at the next state.</p>
+
+<h3>Solving exactly: a linear system</h3>
+<p>For a fixed policy the Bellman equations are <strong>linear</strong>: \(|\mathcal{S}|\) unknowns, \(|\mathcal{S}|\) equations. Paths can be arbitrarily long, yet the always-right grid has only three unknowns. In matrix form \(v=r_\pi+\gamma P_\pi v\), so \(v=(I-\gamma P_\pi)^{-1}r_\pi\). Gaussian elimination costs about \(|\mathcal{S}|^3\). That's fine for 3 states and hopeless for a million.</p>
+
+<h3>Solving iteratively: iterative policy evaluation</h3>
+<p>Turn the equation into an update and sweep:</p>
+<ol>
+  <li>Initialise \(V_0(s)=0\) for every state, <em>including the terminal state</em> (unless the question gives another \(V_0\)).</li>
+  <li>Compute <em>every</em> new entry \(V_{k+1}(s)\) from the <strong>old</strong> table \(V_k\). This is a synchronous sweep, so keep two copies.</li>
+  <li>After all states are updated, replace the table and repeat. The policy stays fixed throughout.</li>
+  <li>Stop when the largest change over a sweep is small enough.</li>
+</ol>
+<p><strong>What the sweeps mean:</strong> starting from \(V_0=0\), after \(k\) sweeps \(V_k(s)\) is exactly the <em>expected discounted sum of the first \(k\) rewards</em> under \(\pi\). So \(V_1\) is just the expected immediate reward.</p>
+<p><strong>Why it converges:</strong> one sweep applies the Bellman operator \(B^\pi\). Averaging with probabilities can't increase the largest error, and discounting multiplies it by \(\gamma\). So the max error shrinks by at least a factor \(\gamma\) every sweep. For a finite MDP with bounded rewards, a fixed policy and \(0\le\gamma&lt;1\), the sweeps converge to the unique fixed point \(v_\pi=B^\pi v_\pi\).</p>
+<p><strong>Cost:</strong> one sweep touches every state, every action the policy might take, and every successor, so about \(|\mathcal{S}|^2|\mathcal{A}|\) (\(|\mathcal{S}|^2\) for a deterministic policy, less with sparse transitions). The total is (number of sweeps) × (cost per sweep).</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Bellman expectation equation (state values)</span>
+  \[v_\pi(s)=\sum_{a\in\mathcal{A}(s)}\pi(a\mid s)\sum_{s',r}\mathcal{M}(s,a,r,s')\,\big[r+\gamma v_\pi(s')\big]\]
+  \[v_\pi(s)=\sum_{a\in\mathcal{A}(s)}\pi(a\mid s)\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,v_\pi(s')\Big]\]
+  <p class="note">Deterministic \(\pi\): \(v_\pi(s)=\mathcal{R}(s,\pi(s))+\gamma\sum_{s'}\mathcal{T}(s,\pi(s),s')\,v_\pi(s')\). <a href="../reference/formula-sheet.html#bellman-expectation">Sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Action values</span>
+  \[q_\pi(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,v_\pi(s')=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\sum_{a'}\pi(a'\mid s')\,q_\pi(s',a')\]
+</div>
+
+<div class="formula">
+  <span class="label">Exact solution (fixed policy)</span>
+  \[v_\pi=r_\pi+\gamma P_\pi v_\pi\ \Rightarrow\ v_\pi=(I-\gamma P_\pi)^{-1}r_\pi,\qquad r_\pi(s)=\sum_a\pi(a\mid s)\mathcal{R}(s,a),\ \ P_\pi(s,s')=\sum_a\pi(a\mid s)\mathcal{T}(s,a,s')\]
+  <p class="note">Terminal states are left out of the unknowns: their value is 0. Cost ≈ \(|\mathcal{S}|^3\).</p>
+</div>
+
+<div class="formula">
+  <span class="label">Iterative policy evaluation · Bellman operator · contraction</span>
+  \[V_{k+1}(s)\leftarrow\sum_{a}\pi(a\mid s)\Big[\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\,V_k(s')\Big]\qquad V_{k+1}=B^\pi V_k,\quad B^\pi v_\pi=v_\pi\]
+  \[\max_s|V_{k+1}(s)-v_\pi(s)|\le\gamma\max_s|V_k(s)-v_\pi(s)|\ \Rightarrow\ \max_s|V_k(s)-v_\pi(s)|\le\gamma^k\max_s|V_0(s)-v_\pi(s)|\]
+  <p class="note"><a href="../reference/formula-sheet.html#policy-evaluation">Sheet →</a></p>
+</div>
+
+<h2 id="conventions"><span class="num">3</span>Reward conventions: where does \(R\) go?</h2>
+<p>All four forms describe the same idea. They differ only in what the reward depends on, and therefore <em>where it sits relative to the sum over \(s'\)</em>. Convert with \(\mathcal{R}(s,a)=\sum_{s'}\mathcal{T}(s,a,s')\,\mathcal{R}(s,a,s')\).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Reward depends on</th><th>Seen in</th><th>Policy-evaluation update (deterministic \(\pi\))</th></tr></thead>
+  <tbody>
+    <tr><td>\(\mathcal{R}(s,a)\), expected</td><td>Slides</td><td>\(V(s)=\mathcal{R}(s,\pi(s))+\gamma\sum_{s'}\mathcal{T}(s,\pi(s),s')V(s')\)</td></tr>
+    <tr><td>\(R(s,a,s')\) or \(R(s,s')\)</td><td>Spring 21, Spring 25</td><td>\(V(s)=\sum_{s'}P(s'\mid s,\pi(s))\,[R(s,\pi(s),s')+\gamma V(s')]\)</td></tr>
+    <tr><td>\(R(s')\), on entry</td><td>Spring 23, slides' grids</td><td>\(V(s)=\sum_{s'}P(s'\mid s,\pi(s))\,[R(s')+\gamma V(s')]\)</td></tr>
+    <tr><td>\(R(s)\), for being in \(s\)</td><td>Fall 19</td><td>\(V(s)=R(s)+\gamma\sum_{s'}P(s'\mid s,\pi(s))\,V(s')\)</td></tr>
+  </tbody>
+  <caption>Rule of thumb: if the reward depends on \(s'\), it goes inside the bracket next to \(\gamma V(s')\). If it depends only on \(s\) (and \(a\)), it can come out front.</caption>
+</table></div>
+
+<h2 id="example"><span class="num">4</span>Worked example: the 2×2 grid, always right</h2>
+<div class="table-wrap"><table>
+  <tbody>
+    <tr><td>(1,2)</td><td>(2,2) <strong>goal</strong></td></tr>
+    <tr><td>(1,1) start</td><td>(2,1)</td></tr>
+  </tbody>
+</table></div>
+<p>Slides 3, pp. 6–18. Each move goes in the intended direction w.p. 0.8 and each perpendicular direction w.p. 0.1. A blocked move leaves the agent in place. Entering the goal pays +1 and ends the episode. Every other transition pays the living reward −0.04. \(\gamma=0.5\). Policy: always <em>right</em>.</p>
+<ul>
+  <li><strong>(1,1), right:</strong> 0.8 → (2,1), 0.1 up → (1,2), 0.1 down → blocked, stay (1,1). All pay −0.04, so \(\mathcal{R}=-0.04\).</li>
+  <li><strong>(1,2), right:</strong> 0.8 → goal (+1), 0.1 up → blocked, stay (1,2), 0.1 down → (1,1). \(\mathcal{R}=0.8(1)+0.2(-0.04)=0.792\).</li>
+  <li><strong>(2,1), right:</strong> 0.8 → blocked, stay. 0.1 up → goal (+1). 0.1 down → blocked, stay. So <em>stay w.p. 0.9</em>, and \(\mathcal{R}=0.1(1)+0.9(-0.04)=0.064\).</li>
+</ul>
+<div class="formula">
+  <span class="label">Three Bellman equations, three unknowns (goal value 0)</span>
+  \[\begin{aligned}
+  v(1,1)&amp;=-0.04+0.5\,[0.1\,v(1,1)+0.1\,v(1,2)+0.8\,v(2,1)]\\
+  v(1,2)&amp;=0.792+0.5\,[0.1\,v(1,1)+0.1\,v(1,2)]\\
+  v(2,1)&amp;=0.064+0.5\,[0.9\,v(2,1)]
+  \end{aligned}\]
+</div>
+<p><strong>Exact solve.</strong> The last equation alone gives \(v(2,1)=0.064/0.55=32/275\approx0.11636\). Substituting into the other two gives \(v(1,1)=14/275\approx0.05091\) and \(v(1,2)=230/275\approx0.83636\).</p>
+<p><strong>Iterative evaluation</strong> from \(V_0=0\):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Sweep</th><th class="num">(1,1)</th><th class="num">(1,2)</th><th class="num">(2,1)</th><th class="num">goal</th></tr></thead>
+  <tbody>
+    <tr><td>\(V_0\)</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td>\(V_1\)</td><td class="num">−0.04</td><td class="num">0.792</td><td class="num">0.064</td><td class="num">0</td></tr>
+    <tr><td>\(V_2\)</td><td class="num">0.0232</td><td class="num">0.8296</td><td class="num">0.0928</td><td class="num">0</td></tr>
+    <tr><td>\(V_3\)</td><td class="num">0.03976</td><td class="num">0.83464</td><td class="num">0.10576</td><td class="num">0</td></tr>
+    <tr><td>\(v_\pi\)</td><td class="num">0.05091</td><td class="num">0.83636</td><td class="num">0.11636</td><td class="num">0</td></tr>
+  </tbody>
+  <caption>Slides 3, pp. 16–18 and 27. \(V_1\) equals the expected immediate rewards, because the continuation values start at 0.</caption>
+</table></div>
+<p>For example, \(V_2(1,1)=-0.04+0.5\,[0.1(-0.04)+0.1(0.792)+0.8(0.064)]=-0.04+0.5(0.1264)=0.0232\). Every successor value comes from the \(V_1\) row.</p>
+
+<h2 id="technique"><span class="num">5</span>Exam technique</h2>
+<ol>
+  <li>For each state, list its outcomes under \(\pi\) as <em>(probability, next state, reward)</em>. Merge outcomes that land in the same state (the 0.9 “stay” above).</li>
+  <li>Write the update in the paper's convention (<a href="#conventions">table above</a>), then plug in values from the <strong>previous row only</strong>.</li>
+  <li>If two states face identical outcomes, say so and copy the result. Spring 21 explicitly allowed this.</li>
+  <li>For “exact values”, write one linear equation per non-terminal state, move the unknowns to the left (Fall 19 rewrote \(V(A)=\tfrac15V(A)+\tfrac25V(B)\) as \(2V(A)-V(B)=0\)), and solve by substitution. Start with any equation that has a single unknown.</li>
+  <li>Sanity-check: values should drift monotonically toward the exact answer (here they increase sweep by sweep), and \(|V|\le R_{\max}/(1-\gamma)\).</li>
+</ol>
+
+<h2 id="catches"><span class="num">6</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Synchronous means old values only.</strong> Updating in place (reusing entries already changed this sweep) gives different numbers. On the grid, \(V_1(1,2)\) becomes 0.790 instead of 0.792. Exams expect synchronous sweeps unless they say otherwise.</li>
+  <li><strong>\(V_0\) is not always zero.</strong> Fall 19 started from \(V_0(C)=1\), and Spring 21 gave a full starting table. Use what's given.</li>
+  <li><strong>Terminal value is always 0, but its entry reward counts.</strong> Never update the terminal state. The +1 (or −10) for <em>entering</em> it still sits in the bracket.</li>
+  <li><strong>Walls:</strong> a blocked move keeps you in place <em>and still pays the living reward</em>. Several blocked directions add up: (2,1) right stays with prob. 0.8 + 0.1 = 0.9.</li>
+  <li><strong>Put the reward in the right place.</strong> \(R(s)\) goes outside the sum. \(R(s')\) and \(R(s,a,s')\) go inside, next to \(\gamma V(s')\). Mixing conventions is the most common way to lose points.</li>
+  <li><strong>Two kinds of probability.</strong> For a stochastic policy you average over actions with \(\pi(a\mid s)\) <em>and</em> over outcomes with \(\mathcal{T}\). For a deterministic policy there is no \(\sum_a\). Just plug in \(\pi(s)\).</li>
+  <li><strong>\(\gamma=1\) can break the exact solve.</strong> Spring 25's “always slow” gives \(V(\text{cool})=V(\text{cool})\), a singular system. Use the definition (all rewards 0 ⇒ value 0). In continuing tasks with \(\gamma=1\), sweeps may also never settle.</li>
+  <li><strong>“Do not use an iterative method”</strong> (Fall 19 Q1e) means: write the \(|\mathcal{S}|\) Bellman equations and solve the linear system. Two sweeps won't earn the points.</li>
+  <li><strong>Slip only goes perpendicular.</strong> In the slides' grid, “right” can slip up or down, never left. Spring 21 used a different model (20% opposite direction). Read the model of <em>each</em> question.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p>Slides <a href="../3%20-%20Bellman%20Equations%20and%20Dynamic%20Programming.pdf">3 – Bellman Equations and Dynamic Programming</a>, pp. 1–19 and the appendix (p. 39). For depth: Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=80">§3.5 Policies and Value Functions</a> (p. 58, Bellman equation and backup diagrams) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=96">§4.1 Policy Evaluation</a> (p. 74). <a href="http://incompleteideas.net/book/RLbook2020.pdf">Online copy</a>. Video: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lectures 2–3</a>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude. A good drill: take Fall 19 Q1 or Spring 23 Q2, do the sweeps on paper, and ask Claude to find your first wrong number.</p>
+</div>
+
+<h2 id="questions"><span class="num">7</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 6/23). Show your work on paper first.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Policy evaluation (prediction) means:</p></div>
+  <ol class="opts">
+    <li data-key="a">Finding the policy with the highest expected return.</li>
+    <li data-key="b">Predicting the next state from the current observation.</li>
+    <li data-key="c">Estimating the transition model from sampled interaction data.</li>
+    <li data-key="d">Computing state values for a fixed, given policy.</li>
+  </ol>
+  <div class="solution"><p>Prediction computes \(v_\pi\) (and \(q_\pi\)) for a policy that is held fixed. (a) is control. (b) and (c) are about models, not values.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In a <em>synchronous</em> sweep of iterative policy evaluation, \(V_{k+1}(s)\) is computed from:</p></div>
+  <ol class="opts">
+    <li data-key="a">Only the old table \(V_k\), for every successor.</li>
+    <li data-key="b">The most recently updated successor entries this sweep.</li>
+    <li data-key="c">The true values \(v_\pi\) of every successor state.</li>
+    <li data-key="d">The largest successor value, chosen over all actions.</li>
+  </ol>
+  <div class="solution"><p>Every new entry uses the previous table. You compute the whole new row, then replace. (b) is the in-place (Gauss–Seidel) variant, which also converges but gives different intermediate numbers. (d) is value iteration's max, not evaluation.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Starting from \(V_0=0\) everywhere, what does \(V_3(s)\) equal after three synchronous sweeps?</p></div>
+  <ol class="opts">
+    <li data-key="a">The policy's exact infinite-horizon value from state s.</li>
+    <li data-key="b">The optimal value after three steps of lookahead.</li>
+    <li data-key="c">Expected discounted sum of the first three rewards.</li>
+    <li data-key="d">The return observed on the third sampled episode.</li>
+  </ol>
+  <div class="solution"><p>Each sweep adds one more step of expected reward: \(V_k(s)=\mathbb{E}_\pi[R_{t+1}+\gamma R_{t+2}+\dots+\gamma^{k-1}R_{t+k}\mid S_t=s]\). It is <em>not</em> optimal (no max over actions) and it only reaches \(v_\pi\) in the limit, or earlier if every episode ends within \(k\) steps.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In the backup diagram for \(q_\pi(s,a)\), what happens directly below the root?</p></div>
+  <ol class="opts">
+    <li data-key="a">Policy picks the action a; then the model gives s′.</li>
+    <li data-key="b">Model gives r and s′; then the policy picks a′.</li>
+    <li data-key="c">Max over actions a; then the model gives r, s′.</li>
+    <li data-key="d">Only the model branch appears; the policy never appears below.</li>
+  </ol>
+  <div class="solution"><p>For \(q_\pi(s,a)\) the action is already fixed at the root, so the first branching is the environment's \((r,s')\) with \(\mathcal{M}\). Then \(\pi\) chooses \(a'\) at \(s'\): \(q_\pi(s,a)=\mathcal{R}(s,a)+\gamma\sum_{s'}\mathcal{T}(s,a,s')\sum_{a'}\pi(a'\mid s')q_\pi(s',a')\). The \(v_\pi\) diagram is the mirror image: policy first, then model.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Rewards are received <em>on entering</em> a state, \(R(s')\). Which update evaluates a fixed deterministic policy \(\pi\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">\(V(s)=R(s)+\gamma\sum_{s'}P(s'\mid s,\pi(s))\,V(s')\)</li>
+    <li data-key="b">\(V(s)=\sum_{s'}P(s'\mid s,\pi(s))\,R(s')+V(s')\)</li>
+    <li data-key="c">\(V(s)=\sum_{s'}P(s'\mid s,\pi(s))\,[R(s')+\gamma V(s')]\)</li>
+    <li data-key="d">\(V(s)=\max_a\sum_{s'}P(s'\mid s,a)\,[R(s')+\gamma V(s')]\)</li>
+  </ol>
+  <div class="solution"><p>The reward depends on \(s'\), so it sits inside the sum next to \(\gamma V(s')\). (a) is the Fall 19 “reward for being in \(s\)” convention. (b) drops \(\gamma\) and the bracket. (d) has a max, so it is value iteration, not evaluation of \(\pi\).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>(a) Explain in words why \(v_\pi(s)=\sum_a\pi(a\mid s)\,q_\pi(s,a)\). (b) You computed all \(q_\pi\) values, then change the policy's action at some <em>other</em> state \(s_2\). Can you still use the old \(q_\pi(s,a)\) values at \(s\)? Why or why not?</p></div>
+  <div class="solution">
+    <p><strong>(a)</strong> \(q_\pi(s,a)\) is the expected return <em>given</em> the first action is \(a\), with \(\pi\) followed afterwards. \(v_\pi(s)\) also follows \(\pi\) afterwards, but the first action is drawn from \(\pi(\cdot\mid s)\). By the law of total expectation, \(v_\pi\) is the \(\pi\)-weighted average of the q-values. For a deterministic policy, \(v_\pi(s)=q_\pi(s,\pi(s))\).</p>
+    <p><strong>(b)</strong> No, not in general. \(q_\pi(s,a)\) includes everything that happens after the first step under \(\pi\). If trajectories from \(s\) can reach \(s_2\), the continuation changes and so does the q-value. (This is why policy iteration must <em>re-evaluate</em> after improving.)</p>
+  </div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>On the 2×2 grid (always right, \(\gamma=0.5\), \(V_0=0\)), a student runs one sweep <em>in place</em>, in the order (1,1), (1,2), (2,1). Each update uses the newest available values. What table do they get? Compare with the synchronous \(V_1\).</p></div>
+  <div class="answers">
+    <label>(1,1) = <input data-answer="-0.04"></label>
+    <label>(1,2) = <input data-answer="0.79" data-tol="0.0005"></label>
+    <label>(2,1) = <input data-answer="0.064"></label>
+  </div>
+  <div class="solution">
+    <p>(1,1): all successors still 0, so \(-0.04\) (same as synchronous).</p>
+    <p>(1,2): now uses the <em>new</em> \(V(1,1)=-0.04\): \(0.792+0.5[0.1(-0.04)+0.1(0)]=0.792-0.002=0.790\). Synchronous gives 0.792.</p>
+    <p>(2,1): its only successors are itself and the goal, so \(0.064\) (same).</p>
+    <p>In-place still converges to \(v_\pi\), often faster, but exam tables assume synchronous sweeps. A 0.790 in a synchronous question is marked wrong.</p>
+  </div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>An MDP has \(|\mathcal{S}|=1000\) states and \(|\mathcal{A}|=4\). Take the exact solve to cost \(|\mathcal{S}|^3\) operations and one evaluation sweep to cost \(|\mathcal{S}|^2|\mathcal{A}|\) (stochastic policy) or \(|\mathcal{S}|^2\) (deterministic policy). How many sweeps cost the same as one exact solve, in each case?</p></div>
+  <div class="answers">
+    <label>stochastic \(\pi\): <input data-answer="250" data-tol="0.5"></label>
+    <label>deterministic \(\pi\): <input data-answer="1000" data-tol="0.5"></label>
+  </div>
+  <div class="solution">
+    <p>Exact: \(1000^3=10^9\). Stochastic sweep: \(1000^2\cdot4=4\times10^6\), so \(10^9/(4\times10^6)=250\) sweeps. Deterministic sweep: \(10^6\), so 1000 sweeps.</p>
+    <p>If the values settle to the needed accuracy in fewer sweeps than that (they shrink by \(\gamma\) per sweep), iteration wins. That's why large problems use iterative evaluation.</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>\(\gamma=0.9\), \(V_0=0\), and you know \(\max_s|v_\pi(s)|\le10\). Using the contraction property, (i) bound the max error after 10 sweeps, and (ii) find the smallest number of sweeps that guarantees max error \(\le0.1\).</p></div>
+  <div class="answers">
+    <label>(i) bound = <input data-answer="3.4868"></label>
+    <label>(ii) sweeps = <input data-answer="44" data-tol="0.5"></label>
+  </div>
+  <div class="solution">
+    <p>\(\max_s|V_k-v_\pi|\le\gamma^k\max_s|V_0-v_\pi|\le10\cdot0.9^k\).</p>
+    <p>(i) \(10\cdot0.9^{10}\approx3.487\).</p>
+    <p>(ii) Need \(0.9^k\le0.01\), so \(k\ge\ln0.01/\ln0.9\approx43.7\), giving \(k=44\) (\(0.9^{43}\approx0.0108\), \(0.9^{44}\approx0.0097\)).</p>
+    <p>Why it shrinks: each new value is a probability-weighted average of old successor values (an average can't be further off than the worst term), multiplied by \(\gamma\).</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 23 Q2a.</em> States A, B, C and terminal E. Rewards are obtained <strong>when entering</strong> a state: \(R(A)=1,\ R(B)=0,\ R(C)=2,\ R(E)=-2\). \(\gamma=0.5\). The policy always executes <em>go</em>:</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>\(s\)</th><th>outcomes under <em>go</em></th></tr></thead>
+      <tbody>
+        <tr><td>A</td><td>B w.p. 0.8 · E w.p. 0.2</td></tr>
+        <tr><td>B</td><td>C w.p. 0.8 · A w.p. 0.2</td></tr>
+        <tr><td>C</td><td>A w.p. 0.5 · E w.p. 0.5</td></tr>
+      </tbody>
+    </table></div>
+    <p>Perform two sweeps of iterative policy evaluation from \(V_0=0\) and fill in the table.</p>
+  </div>
+  <div class="answers"><div class="table-wrap"><table class="grid">
+    <thead><tr><th>Iteration</th><th>\(V(A)\)</th><th>\(V(B)\)</th><th>\(V(C)\)</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+      <tr><td>1</td><td><input data-answer="-0.4"></td><td><input data-answer="1.8"></td><td><input data-answer="-0.5"></td></tr>
+      <tr><td>2</td><td><input data-answer="0.32"></td><td><input data-answer="1.56"></td><td><input data-answer="-0.6"></td></tr>
+    </tbody>
+  </table></div></div>
+  <div class="solution">
+    <p>Update: \(V_{k+1}(s)=\sum_{s'}P(s'\mid s,\text{go})\,[R(s')+\gamma V_k(s')]\), with \(V(E)=0\) always.</p>
+    <p><strong>Iteration 1</strong> (all \(V_0=0\), so just expected entry rewards):<br>
+    \(V_1(A)=0.8(0)+0.2(-2)=-0.4\)<br>
+    \(V_1(B)=0.8(2)+0.2(1)=1.8\)<br>
+    \(V_1(C)=0.5(1)+0.5(-2)=-0.5\)</p>
+    <p><strong>Iteration 2</strong> (use the row-1 values):<br>
+    \(V_2(A)=0.8(0+0.5\cdot1.8)+0.2(-2+0)=0.72-0.4=0.32\)<br>
+    \(V_2(B)=0.8(2+0.5\cdot(-0.5))+0.2(1+0.5\cdot(-0.4))=0.8(1.75)+0.2(0.8)=1.4+0.16=1.56\)<br>
+    \(V_2(C)=0.5(1+0.5\cdot(-0.4))+0.5(-2+0)=0.4-1=-0.6\)</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><em>In the style of Fall 19 Q1e.</em> For the same MDP and policy as Q10, compute the <strong>exact</strong> values. Do not use an iterative method.</p></div>
+  <div class="answers">
+    <label>\(v_\pi(A)\) = <input data-answer="6/23"></label>
+    <label>\(v_\pi(B)\) = <input data-answer="38/23"></label>
+    <label>\(v_\pi(C)\) = <input data-answer="-10/23"></label>
+  </div>
+  <div class="solution">
+    <p>One equation per non-terminal state. The expected entry reward is the same as \(V_1\) from Q10, and each coefficient is \(\gamma P\):</p>
+    <p>\(v_A=-0.4+0.4\,v_B\)<br>
+    \(v_B=1.8+0.4\,v_C+0.1\,v_A\)<br>
+    \(v_C=-0.5+0.25\,v_A\)</p>
+    <p>Substitute \(v_C\) into \(v_B\): \(v_B=1.8+0.4(-0.5+0.25v_A)+0.1v_A=1.6+0.2\,v_A\).<br>
+    Into \(v_A\): \(v_A=-0.4+0.4(1.6+0.2v_A)=0.24+0.08\,v_A\Rightarrow v_A=0.24/0.92=6/23\approx0.2609\).<br>
+    Then \(v_B=1.6+0.2\cdot\tfrac{6}{23}=\tfrac{38}{23}\approx1.6522\) and \(v_C=-0.5+0.25\cdot\tfrac{6}{23}=-\tfrac{10}{23}\approx-0.4348\).</p>
+    <p>Check against Q10: the sweeps (0.32, 1.56, −0.6) are heading toward these values.</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same MDP. Every state also has a <em>stay</em> action that returns to the same state w.p. 1. Re-entering pays that state's entry reward. Using the exact \(v_\pi\) from Q11 (policy still “always go”), compute \(q_\pi(A,\text{stay})\) and \(q_\pi(C,\text{stay})\).</p></div>
+  <div class="answers">
+    <label>\(q_\pi(A,\text{stay})\) = <input data-answer="26/23"></label>
+    <label>\(q_\pi(C,\text{stay})\) = <input data-answer="41/23"></label>
+  </div>
+  <div class="solution">
+    <p>\(q_\pi(s,a)=\sum_{s'}P(s'\mid s,a)[R(s')+\gamma v_\pi(s')]\). Here there is one outcome, \(s'=s\).</p>
+    <p>\(q_\pi(A,\text{stay})=1+0.5\cdot\tfrac{6}{23}=\tfrac{26}{23}\approx1.130\), compared with \(v_\pi(A)=0.261\).<br>
+    \(q_\pi(C,\text{stay})=2+0.5\cdot(-\tfrac{10}{23})=\tfrac{41}{23}\approx1.783\), compared with \(v_\pi(C)=-0.435\).</p>
+    <p>Staying once and then going beats going right away, in both states. Lesson 4 turns this into <em>policy improvement</em>.</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Fall 19 Q1 (reward for being in a state).</em> Two states X, Y with \(R(X)=1\), \(R(Y)=-1\), collected in the current state. \(\gamma=0.8\). Under the fixed policy: X → X w.p. 0.5, X → Y w.p. 0.5; Y → X w.p. 0.25, Y → Y w.p. 0.75. Use \(V(s)=R(s)+\gamma\sum_{s'}P(s'\mid s)V(s')\). Start from the <strong>given</strong> \(V_0\), do two sweeps, then find the exact values.</p>
+  </div>
+  <div class="answers"><div class="table-wrap"><table class="grid">
+    <thead><tr><th>Iteration</th><th>\(V(X)\)</th><th>\(V(Y)\)</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>1</td><td>−1</td></tr>
+      <tr><td>1</td><td><input data-answer="1"></td><td><input data-answer="-1.4"></td></tr>
+      <tr><td>2</td><td><input data-answer="0.84"></td><td><input data-answer="-1.64"></td></tr>
+      <tr><td>exact</td><td><input data-answer="0"></td><td><input data-answer="-2.5"></td></tr>
+    </tbody>
+  </table></div></div>
+  <div class="solution">
+    <p><strong>Iteration 1:</strong> \(V_1(X)=1+0.8[0.5(1)+0.5(-1)]=1+0=1\). \(V_1(Y)=-1+0.8[0.25(1)+0.75(-1)]=-1+0.8(-0.5)=-1.4\).</p>
+    <p><strong>Iteration 2:</strong> \(V_2(X)=1+0.8[0.5(1)+0.5(-1.4)]=1-0.16=0.84\). \(V_2(Y)=-1+0.8[0.25(1)+0.75(-1.4)]=-1+0.8(-0.8)=-1.64\).</p>
+    <p><strong>Exact:</strong> \(v_X=1+0.4v_X+0.4v_Y\Rightarrow0.6v_X-0.4v_Y=1\). \(v_Y=-1+0.2v_X+0.6v_Y\Rightarrow-0.2v_X+0.4v_Y=-1\). Adding the two equations gives \(0.4v_X=0\), so \(v_X=0\) and \(v_Y=-2.5\).</p>
+    <p>Note: \(R(s)\) sits <em>outside</em> the sum, and it is collected even though \(V_0\) already “contained” it. The given \(V_0\) is only a starting guess.</p>
+  </div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 25 Q2.</em> A drone is <em>charged</em> (c) or <em>low</em> (l). \(\gamma=0.5\). Rewards are \(R(s,a,s')\):</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>\(s\)</th><th>\(a\)</th><th>\(s'\)</th><th class="num">\(P(s'\mid s,a)\)</th><th class="num">\(R(s,a,s')\)</th></tr></thead>
+      <tbody>
+        <tr><td>c</td><td>fly</td><td>c</td><td class="num">0.7</td><td class="num">2</td></tr>
+        <tr><td>c</td><td>fly</td><td>l</td><td class="num">0.3</td><td class="num">2</td></tr>
+        <tr><td>l</td><td>dock</td><td>c</td><td class="num">0.9</td><td class="num">−1</td></tr>
+        <tr><td>l</td><td>dock</td><td>l</td><td class="num">0.1</td><td class="num">−1</td></tr>
+      </tbody>
+    </table></div>
+    <p>Policy: fly when charged, dock when low. (a) Two sweeps of iterative policy evaluation from 0. (b) The exact values.</p>
+  </div>
+  <div class="answers"><div class="table-wrap"><table class="grid">
+    <thead><tr><th></th><th>\(V(c)\)</th><th>\(V(l)\)</th></tr></thead>
+    <tbody>
+      <tr><td>\(V_1\)</td><td><input data-answer="2"></td><td><input data-answer="-1"></td></tr>
+      <tr><td>\(V_2\)</td><td><input data-answer="2.55"></td><td><input data-answer="-0.15"></td></tr>
+      <tr><td>exact</td><td><input data-answer="35/11"></td><td><input data-answer="5/11"></td></tr>
+    </tbody>
+  </table></div></div>
+  <div class="solution">
+    <p>Update: \(V_{k+1}(s)=\sum_{s'}P(s'\mid s,\pi(s))[R(s,\pi(s),s')+\gamma V_k(s')]\).</p>
+    <p><strong>Sweep 1:</strong> \(V_1(c)=0.7(2)+0.3(2)=2\). \(V_1(l)=0.9(-1)+0.1(-1)=-1\).</p>
+    <p><strong>Sweep 2:</strong> \(V_2(c)=0.7(2+0.5\cdot2)+0.3(2+0.5\cdot(-1))=0.7(3)+0.3(1.5)=2.1+0.45=2.55\).<br>
+    \(V_2(l)=0.9(-1+0.5\cdot2)+0.1(-1+0.5\cdot(-1))=0.9(0)+0.1(-1.5)=-0.15\).</p>
+    <p><strong>Exact:</strong> \(v_c=2+0.35v_c+0.15v_l\) and \(v_l=-1+0.45v_c+0.05v_l\), i.e. \(0.65v_c-0.15v_l=2\) and \(-0.45v_c+0.95v_l=-1\). The determinant is \(0.65\cdot0.95-0.15\cdot0.45=0.55\).<br>
+    \(v_c=\dfrac{2(0.95)+0.15(-1)}{0.55}=\dfrac{1.75}{0.55}=\dfrac{35}{11}\approx3.182\) and \(v_l=\dfrac{0.65(-1)+0.45(2)}{0.55}=\dfrac{0.25}{0.55}=\dfrac{5}{11}\approx0.455\).</p>
+    <p>Docking costs −1 now, yet \(v_\pi(l)&gt;0\). The value counts the flying rewards that docking makes possible.</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0002-returns-and-values.html">← Prev: Returns &amp; values</a>
+  <a href="../index.html">Course index</a>
+  <a href="../reference/formula-sheet.html">Formula sheet</a>
+  <span class="spacer"></span>
+  <a href="0004-optimality-policy-iteration.html">Next: Optimality &amp; policy iteration →</a>
+</nav>
+
+</main>
+</body>
+</html>

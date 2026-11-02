@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L1 · MDP Formulation</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0001">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 1 of 9</p>
+  <h1>Turning a problem into an MDP</h1>
+  <p class="meta">≈ 12 min read · 13 questions · Slides 1 (Introduction) and 2 (MDPs, pp. 1–12)</p>
+  <nav class="lesson-nav">
+    <a href="../index.html">← Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0002-returns-and-values.html">Next: Returns &amp; values →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>Question 1 of every recent MT1 is an open-ended MDP modelling question:</strong> the digit game (Spring 21, 22 pts), the ice-cream shop (Spring 23, 20 pts) and the Europa torpedo (Spring 25, 31 pts). Graders look for precise components, <em>consistency</em> between them, and a one-line justification for each choice. Most answers are accepted if you argue them well, but some answers are simply wrong.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>What makes RL different</h3>
+<p>Reinforcement learning is <em>learning to make decisions by interacting with an environment</em>. Compared with other kinds of learning:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Setting</th><th>Learning signal</th></tr></thead>
+  <tbody>
+    <tr><td>Supervised</td><td>Examples of the desired output (<em>instructive</em>: “this was the right answer”)</td></tr>
+    <tr><td>Unsupervised</td><td>Structure in the data, no target labels</td></tr>
+    <tr><td>Reinforcement</td><td>Rewards from the consequences of actions (<em>evaluative</em>: “this is how good that was”)</td></tr>
+  </tbody>
+</table></div>
+<p>Four properties set RL apart: feedback is <strong>evaluative</strong> (a reward grades the action you took, but never says which action was best or what the others would have scored); decisions are <strong>sequential</strong>, so the data is not i.i.d.; the agent's <strong>actions affect the data it sees next</strong>; and feedback is often <strong>delayed</strong>. Because the agent only sees the outcome of the action it took, it has to balance <strong>exploration</strong> (trying actions to learn more) against <strong>exploitation</strong> (using what it knows to earn reward).</p>
+
+<h3>The loop, history and state</h3>
+<p>At each step the agent observes \(O_t\), chooses \(A_t\), and the environment responds with \(R_{t+1}\) and \(O_{t+1}\). The reward is indexed \(t+1\) because it arrives <em>after</em> the action. The <strong>history</strong> \(H_t\) is everything the agent has seen before choosing \(A_t\).</p>
+<ul>
+  <li>The <strong>environment state</strong> fully describes the world. It may be hidden (no battery gauge) and may contain irrelevant detail (building heights, for a car).</li>
+  <li>The <strong>agent state</strong> \(S_t = f(H_t)\) is the agent's own summary of the history. It is a design choice: <em>you</em> pick it.</li>
+</ul>
+
+<h3>The Markov property</h3>
+<p>“The future is independent of the past given the present.” A state is Markov if knowing \(S_t\) and the current action \(A_t\) makes the rest of the history (all earlier states, actions and rewards) useless for predicting the next state and reward. Whether a state is Markov depends on what <em>you</em> chose to put in it. The chatbot whose state is only the latest message (“Yes, please.”) is not Markov, because its meaning depends on the question that came before. The usual fix is to <strong>add the missing information to the state</strong>: the last \(k\) observations, a counter, a battery level, or a map.</p>
+
+<h3>The MDP</h3>
+<p>A finite MDP specifies a <strong>state space</strong> \(\mathcal{S}\) (including any terminal state), <strong>actions per state</strong> \(\mathcal{A}(s)\), the <strong>dynamics</strong> (either the full model \(\mathcal{M}\), or a transition model \(\mathcal{T}\) plus a reward model \(\mathcal{R}\)), and a <strong>discount</strong> \(\gamma\). Exam answers also list the <strong>start state(s)</strong> and say whether the task is <strong>episodic or continuing</strong>.</p>
+<p>A <strong>policy</strong> maps states to actions. It is either deterministic, \(a=\pi(s)\), or stochastic, \(\pi(a\mid s)\). Keep the two kinds of probability separate: the <em>policy</em> probability says which action the agent picks, and the <em>model</em> probability says what the world does after that action.</p>
+
+<h3>Properties you'll be asked to classify</h3>
+<ul>
+  <li><strong>Episodic vs continuing.</strong> Is there a natural terminal state? A terminal state behaves like a self-loop with reward 0 forever. It can exist even if some policies never reach it.</li>
+  <li><strong>Deterministic vs stochastic dynamics.</strong> Does the same \((s,a)\) always lead to the same \(s'\)? Ocean currents, wind, slipping and random customers all make it stochastic.</li>
+  <li><strong>Stationary vs non-stationary.</strong> Do the rewards or dynamics for a given state change over time? If they depend on something you left out of the state (time, “already explored”), the problem looks non-stationary. Putting that thing in the state makes it stationary again.</li>
+  <li><strong>Model known?</strong> If the full \(\mathcal{T}\) and \(\mathcal{R}\) are known, use dynamic programming. Otherwise use RL, which learns from samples.</li>
+  <li><strong>Terminating episodes?</strong> Monte Carlo needs them. Temporal-difference methods don't.</li>
+  <li><strong>Size and type of the state space.</strong> Small and discrete means a tabular method works. Large or continuous means function approximation (beyond MT1 scope, but you may be asked to argue it).</li>
+</ul>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">History and agent state</span>
+  \[H_t=(O_0,A_0,R_1,O_1,\dots,A_{t-1},R_t,O_t),\qquad S_t=f(H_t)\]
+</div>
+
+<div class="formula">
+  <span class="label">Markov property</span>
+  \[\Pr\{S_{t+1}\mid S_t,A_t,S_{t-1},A_{t-1},\dots,S_0,A_0\}=\Pr\{S_{t+1}\mid S_t,A_t\}\]
+</div>
+
+<div class="formula">
+  <span class="label">Model forms</span>
+  \[\mathcal{M}(s,a,r,s')\doteq\Pr\{S_{t+1}=s',R_{t+1}=r\mid S_t=s,A_t=a\}\]
+  \[\mathcal{T}(s,a,s')\doteq\Pr\{S_{t+1}=s'\mid S_t=s,A_t=a\}=\sum_r \mathcal{M}(s,a,r,s')\]
+  \[\mathcal{R}(s,a)\doteq\mathbb{E}[R_{t+1}\mid S_t=s,A_t=a]=\sum_{s',r} r\,\mathcal{M}(s,a,r,s')=\sum_{s'}\mathcal{T}(s,a,s')\,\mathcal{R}(s,a,s')\]
+  <p class="note">Sanity check: for every \((s,a)\), \(\sum_{s',r}\mathcal{M}(s,a,r,s')=1\). Rewards can also be written \(\mathcal{R}(s)\), \(\mathcal{R}(s,a,s')\) or \(\mathcal{R}(s')\) (“on entry”). <a href="../reference/formula-sheet.html#reward-conventions">Conventions →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Policies</span>
+  \[\text{deterministic: } a=\pi(s)\qquad\text{stochastic: } \pi(a\mid s)=\Pr\{A_t=a\mid S_t=s\}\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: the recycling robot</h2>
+<p>A mobile robot collects cans. \(\mathcal{S}=\{\text{high},\text{low}\}\) (battery charge), \(\mathcal{A}(\text{high})=\{\text{search},\text{wait}\}\), \(\mathcal{A}(\text{low})=\{\text{search},\text{wait},\text{recharge}\}\). Continuing rescue model:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>\(s\)</th><th>\(a\)</th><th class="num">\(r\)</th><th>\(s'\)</th><th class="num">\(\Pr\{s',r\mid s,a\}\)</th></tr></thead>
+  <tbody>
+    <tr><td>high</td><td>search</td><td class="num">2</td><td>high</td><td class="num">0.8</td></tr>
+    <tr><td>high</td><td>search</td><td class="num">2</td><td>low</td><td class="num">0.2</td></tr>
+    <tr><td>high</td><td>wait</td><td class="num">0</td><td>high</td><td class="num">1</td></tr>
+    <tr><td>low</td><td>search</td><td class="num">2</td><td>low</td><td class="num">0.7</td></tr>
+    <tr><td>low</td><td>search</td><td class="num">−3</td><td>high (rescued)</td><td class="num">0.3</td></tr>
+    <tr><td>low</td><td>wait</td><td class="num">0</td><td>low</td><td class="num">1</td></tr>
+    <tr><td>low</td><td>recharge</td><td class="num">0</td><td>high</td><td class="num">1</td></tr>
+  </tbody>
+  <caption>Slides 2, p. 9. Each (s, a) block sums to 1.</caption>
+</table></div>
+<p><strong>Expected reward:</strong> \(\mathcal{R}(\text{low},\text{search}) = 0.7(2)+0.3(-3)=0.5\). The expected reward is 0.5, but no single transition ever pays 0.5.</p>
+<p><strong>Classification:</strong> the dynamics are stochastic (search can drain the battery). The task is continuing (rescue returns the robot to high and it keeps working), so \(\gamma&lt;1\) is needed to keep returns finite. In the <em>terminal-failure</em> variant the −3 ends the episode. The terminal state still exists even though a policy like “always wait” never reaches it.</p>
+<p><strong>Markov check:</strong> if the battery gauge were hidden, “I just collected two cans” would not tell you the charge. You would add something like “searches since last recharge” to the agent state.</p>
+
+<h2 id="recipe"><span class="num">4</span>Recipe for the modelling question</h2>
+<ol>
+  <li><strong>State.</strong> Include everything needed to (i) predict what happens next, (ii) compute the reward, and (iii) know which actions are available. Ask: <em>“If I left this out, would my policy have to depend on time or history?”</em> If yes, put it in. Say whether each component is discrete (and how it is discretised) or continuous.</li>
+  <li><strong>Actions.</strong> Give \(\mathcal{A}(s)\), noting any state-dependence (you can only place a digit in an empty slot). Abstract the low-level control (“move to a neighbouring cell”).</li>
+  <li><strong>Transitions.</strong> Say what is random and why (currents, customers, the next digit). Describing them in words is accepted.</li>
+  <li><strong>Reward.</strong> Give each component with its sign and <em>relative magnitude</em>: a large penalty for catastrophe (≈ −1000), a moderate payoff for the goal, a small living cost. The reward must be computable from \((s,a,s')\).</li>
+  <li><strong>Start states, \(\gamma\), episodic or continuing.</strong> \(\gamma=1\) is fine only if every episode terminates. Continuing tasks need \(\gamma&lt;1\).</li>
+  <li><strong>Algorithm, consistent with the above.</strong> If the model is unknown, use RL rather than DP. If there is no natural terminal state, use TD rather than MC. If the space is huge or continuous, use function approximation. If there are continuous actions, say “policy-based”.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Markov is a property of the state <em>you</em> choose.</strong> “Plant dies after 6 dry hours” means the state needs a dry-hours counter. A single observation is rarely enough.</li>
+  <li><strong>Leaving key info out of the state makes the problem non-stationary.</strong> Spring 25: without battery level in the state, the policy must depend on time. Without an explored/unexplored map, the exploration reward changes for the same state.</li>
+  <li><strong>Expected reward ≠ an actual reward.</strong> \(\mathcal{R}(\text{low},\text{search})=0.5\) although outcomes are only +2 or −3.</li>
+  <li><strong>Policy probability ≠ model probability.</strong> 0.3 for “battery dies” belongs to the model. “Search with prob. 0.5” belongs to the policy.</li>
+  <li><strong>Partial model ≠ model.</strong> Knowing the customer arrival rate \(\lambda\) but not customer preferences means DP is <em>not</em> applicable (Spring 23).</li>
+  <li><strong>MC needs termination.</strong> Splitting a continuing shop into one-day “episodes” is weak if stock carries over between days. TD is the safe answer.</li>
+  <li><strong>Terminal states are absorbing with value 0,</strong> and can exist even if some policy never reaches them. Then \(\gamma&lt;1\) is still required for that policy's return to be finite.</li>
+  <li><strong>Consistency is graded.</strong> If your state is continuous, don't pick a tabular method. If your reward needs “explored?”, your state (or memory) must track it. The digit game's state must contain the digit to be placed, or the action is undefined.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p>Slides <a href="../1%20-%20Introduction.pdf">1 – Introduction</a> (pp. 7–16) and <a href="../2%20-%20Markov%20Decision%20Processes.pdf">2 – MDPs</a> (pp. 1–12). For depth: Sutton &amp; Barto, <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=69">§3.1 The Agent–Environment Interface</a> (p. 47, includes the recycling robot, Example 3.3) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=75">§3.2 Goals and Rewards</a>. <a href="http://incompleteideas.net/book/RLbook2020.pdf">Online copy</a>. Video: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lectures 1–2</a>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude about anything unclear. Paste your answer to a modelling question and ask it to grade you the way the exam rubric would.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 3/7).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>What kind of learning signal does RL primarily receive?</p></div>
+  <ol class="opts">
+    <li data-key="a">Instructive labels that say which action was correct</li>
+    <li data-key="b">Hidden structure discovered in data without any targets</li>
+    <li data-key="c">Evaluative rewards that say how good actions were</li>
+    <li data-key="d">Exact value gradients supplied directly by a teacher</li>
+  </ol>
+  <div class="solution"><p>RL feedback is <strong>evaluative</strong>: a reward tells you how good the outcome of <em>your</em> action was, not which action would have been best. (a) is supervised learning and (b) is unsupervised. RL <em>can</em> also use a teacher (AlphaGo's human games, ChatGPT's human comparisons), but the defining signal is reward.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which statement is the Markov property for an MDP?</p></div>
+  <ol class="opts">
+    <li data-key="a">Next state depends only on current state and action.</li>
+    <li data-key="b">Next state depends only on the full past history.</li>
+    <li data-key="c">Next reward is always independent of the current action.</li>
+    <li data-key="d">Current state is always identical to the current observation.</li>
+  </ol>
+  <div class="solution"><p>\(\Pr\{S_{t+1}\mid S_t,A_t,\dots,S_0,A_0\}=\Pr\{S_{t+1}\mid S_t,A_t\}\): given the present, the past adds nothing. (d) is wrong because the state is built <em>from</em> observations, \(S_t=f(H_t)\), and need not equal the latest one.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In the recycling robot, the number 0.3 on the arrow “low, search → rescued (−3)” is part of:</p></div>
+  <ol class="opts">
+    <li data-key="a">the agent's policy</li>
+    <li data-key="b">the reward function</li>
+    <li data-key="c">the discounted return</li>
+    <li data-key="d">the transition model</li>
+  </ol>
+  <div class="solution"><p>It is \(\mathcal{M}(\text{low},\text{search},-3,\text{high})=0.3\): what the <em>world</em> does after the action. The policy decides <em>whether</em> to search. The model decides what happens when you do.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Distinguish the <em>environment state</em>, the <em>observation</em> and the <em>agent state</em>. Then give a recycling-robot situation where using the latest observation as the state is not Markov.</p></div>
+  <div class="solution">
+    <ul>
+      <li><strong>Environment state:</strong> a full description of the world. It may be hidden from the agent and may include irrelevant detail.</li>
+      <li><strong>Observation \(O_t\):</strong> what the agent's sensors deliver right now.</li>
+      <li><strong>Agent state \(S_t=f(H_t)\):</strong> the agent's internal summary of its history, chosen by the designer to support prediction and action choice.</li>
+    </ul>
+    <p>Example: the battery gauge is hidden. The latest observation (“collected a can”) doesn't reveal the charge, so the chance of dying on the next search depends on <em>earlier</em> events. That makes the observation non-Markov. Fix: include “searches since last recharge” in the agent state.</p>
+  </div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Using the recycling-robot table above, compute the expected immediate rewards.</p></div>
+  <div class="answers">
+    <label>\(\mathcal{R}(\text{high},\text{search})\) = <input data-answer="2"></label>
+    <label>\(\mathcal{R}(\text{low},\text{search})\) = <input data-answer="0.5"></label>
+    <label>\(\mathcal{R}(\text{low},\text{recharge})\) = <input data-answer="0"></label>
+  </div>
+  <div class="solution">
+    <p>\(\mathcal{R}(s,a)=\sum_{s',r} r\,\mathcal{M}(s,a,r,s')\).</p>
+    <p>\(\mathcal{R}(\text{high},\text{search})=0.8(2)+0.2(2)=2\). Both outcomes pay 2; only the next state differs.<br>
+    \(\mathcal{R}(\text{low},\text{search})=0.7(2)+0.3(-3)=0.5\).<br>
+    \(\mathcal{R}(\text{low},\text{recharge})=1(0)=0\). Recharging pays nothing now. Its benefit shows up in the <em>next state</em>, which is why we need returns and values, not just rewards.</p>
+  </div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>For some pair \((s,a)\) the full model is: \((s'=X,\ r=1)\) with prob. 0.5, \((s'=X,\ r=-1)\) with prob. 0.2, \((s'=Y,\ r=4)\) with prob. 0.3. Compute the derived model quantities.</p></div>
+  <div class="answers">
+    <label>\(\mathcal{T}(s,a,X)\) = <input data-answer="0.7"></label>
+    <label>\(\mathcal{T}(s,a,Y)\) = <input data-answer="0.3"></label>
+    <label>\(\mathcal{R}(s,a)\) = <input data-answer="1.5"></label>
+    <label>\(\mathcal{R}(s,a,X)\) = <input data-answer="3/7" data-tol="0.002"></label>
+  </div>
+  <div class="solution">
+    <p>\(\mathcal{T}\) marginalises out the reward: \(\mathcal{T}(s,a,X)=0.5+0.2=0.7\) and \(\mathcal{T}(s,a,Y)=0.3\).</p>
+    <p>\(\mathcal{R}(s,a)=0.5(1)+0.2(-1)+0.3(4)=0.5-0.2+1.2=1.5\).</p>
+    <p>\(\mathcal{R}(s,a,X)=\mathbb{E}[R\mid s,a,s'=X]=\dfrac{0.5(1)+0.2(-1)}{0.7}=\dfrac{0.3}{0.7}=\dfrac{3}{7}\approx0.4286\). This is a <em>conditional</em> expectation, so divide by \(\mathcal{T}(s,a,X)\).</p>
+    <p>Check: \(\sum_{s'}\mathcal{T}(s,a,s')\mathcal{R}(s,a,s')=0.7\cdot\tfrac37+0.3\cdot4=0.3+1.2=1.5=\mathcal{R}(s,a)\). ✓</p>
+  </div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A chatbot uses only the latest user message (“Yes, please.”) as its state. Why is this state not Markov?</p></div>
+  <ol class="opts">
+    <li data-key="a">Messages from users are generated by a stochastic process.</li>
+    <li data-key="b">Its meaning depends on which earlier question was asked.</li>
+    <li data-key="c">The reward for replying is unknown to the agent.</li>
+    <li data-key="d">A text message cannot be used as a state.</li>
+  </ol>
+  <div class="solution"><p>“Yes, please” means different things after “Want a shorter explanation?” and after “Want a worked example?”. The right response depends on history that isn't in the state. (a) is a trap: stochastic transitions are fine in an MDP. Markov is about <em>what the state contains</em>, not about randomness.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Ice-cream shop (Spring 23): customers arrive with known probability \(\lambda\) per step, but their cone and flavour preferences are unknown. Which approach fits, and why?</p></div>
+  <ol class="opts">
+    <li data-key="a">Dynamic programming, because arrival probability λ is known.</li>
+    <li data-key="b">Dynamic programming, because the state space is finite.</li>
+    <li data-key="c">Reinforcement learning, because the rewards are always delayed.</li>
+    <li data-key="d">Reinforcement learning, because the full model is unknown.</li>
+  </ol>
+  <div class="solution"><p>DP needs the complete \(\mathcal{T}\) and \(\mathcal{R}\). Without customer preferences you can't write down how stock levels change, so the model is incomplete. Learn from interaction (RL) instead. Knowing <em>part</em> of the model (\(\lambda\)) is not enough.</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same shop. It runs indefinitely and ingredients last up to 3 days. Monte Carlo or temporal-difference?</p></div>
+  <ol class="opts">
+    <li data-key="a">TD learning, since Monte Carlo needs terminating episodes</li>
+    <li data-key="b">Monte Carlo, since complete returns give unbiased targets</li>
+    <li data-key="c">TD learning, since it never bootstraps from estimates</li>
+    <li data-key="d">Monte Carlo, since separate days form natural episodes</li>
+  </ol>
+  <div class="solution"><p>There is no natural terminal state (bankruptcy isn't modelled), so complete returns never arrive and MC can't update. TD updates after every transition. (d) is tempting, but stock carries over between days, so days are not independent episodes. (c) is false: TD <em>does</em> bootstrap from value estimates. (b) is true of MC but irrelevant if no episode ever ends.</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Europa torpedo (Spring 25): entering an unexplored region earns a reward, and the vehicle must return to its dock before the battery dies. (a) Under what state design is the reward non-stationary, and how do you fix it? (b) What goes wrong if battery level is left out of the state?</p></div>
+  <div class="solution">
+    <p><strong>(a)</strong> If the state is just the location, the same state pays an exploration reward the first time and nothing afterwards, so the reward changes over time and is non-stationary. Fix it by putting an explored/unexplored map (or a visit flag per cell) in the state, or by tracking it outside the policy and accepting the non-stationarity.</p>
+    <p><strong>(b)</strong> The right action (keep exploring vs head home) depends on remaining charge. Without it, the same location calls for different actions at different times, so the policy has to become time-dependent. Time is also a poor proxy for drain (speed, currents). Running out of battery is catastrophic, so this matters.</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Classify each recycling-robot variant: episodic or continuing? Deterministic or stochastic? Is \(\gamma = 1\) acceptable? (i) The <em>continuing rescue</em> model. (ii) The <em>terminal failure</em> model (−3 ends the episode), evaluated for the policy “always wait”.</p></div>
+  <div class="solution">
+    <p><strong>(i)</strong> Continuing (rescue sends you back to high and work goes on). Stochastic (search outcomes are random). \(\gamma=1\) is <em>not</em> acceptable, because the infinite reward sum can diverge. You need \(0\le\gamma&lt;1\) with bounded rewards.</p>
+    <p><strong>(ii)</strong> The MDP has a terminal state, so it is episodic when that state is reached. But “always wait” never searches and so never terminates. Its trajectory is infinite, so we still want \(\gamma&lt;1\) in general. (Here every reward is 0, so the return happens to be 0 for any \(\gamma\).) The dynamics are still stochastic for search, though wait is deterministic.</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>Spring 21, Q1 (22 pts).</em> There are \(N+1\) empty slots indexed \(0\dots N\). At each step a random digit \(0\dots9\) is drawn and you must place it in an empty slot. Digits can't be moved. After \(N+1\) steps the game ends, and the score is \(\sum_{i=0}^{N} d_i 10^i\). Formulate the MDP: states, actions, transitions, rewards, start states, discount.</p>
+  </div>
+  <div class="solution">
+    <ul>
+      <li><strong>State (5 pts):</strong> \(s=(D,d)\), where \(D\) is the \(N+1\)-entry array of placed digits/empties and \(d\) is the digit to place now. Without \(d\) the action has no meaning. E.g. \((\square3\square,\ 7)\).</li>
+      <li><strong>Actions (3):</strong> \(a_i\) = put \(d\) into empty slot \(i\). \(\mathcal{A}(s)\) = the empty slots.</li>
+      <li><strong>Transitions (4):</strong> \(D\to D'\) deterministically (slot \(i\) gets \(d\)). The next digit is uniform on \(0..9\), so \(\Pr\{(D',d')\}=1/10\) for each \(d'\). Once \(D'\) is full, go to the terminal state.</li>
+      <li><strong>Reward (3):</strong> \(R(s,a_i)=d\cdot10^i\). Placing earns its contribution immediately, and the sum of rewards equals the final number.</li>
+      <li><strong>Start (3):</strong> \((\varnothing, d_0)\), all empty, with \(d_0\) uniform over \(0..9\).</li>
+      <li><strong>Discount (4):</strong> \(\gamma=1\). The objective is the undiscounted sum and every episode terminates after exactly \(N+1\) steps.</li>
+    </ul>
+    <p class="small muted">Alternative: reward 0 until the end, then the full number. That's valid but delays credit. The per-step version is cleaner.</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>New scenario, in the style of Spring 25.</em> A greenhouse controller decides every hour how much to water each of 3 plant beds (none / low / high). Each bed has a bounded soil-moisture sensor. A weather forecast (sunny / cloudy / rainy) is available but the weather is uncertain. A plant dies if its bed stays dry for 6 consecutive hours. Water costs money and the tank refills only at midnight. Answer briefly: (a) state space, (b) action space, (c) reward with relative magnitudes, (d) deterministic or stochastic, (e) episodic or continuing, (f) stationary?, (g) DP or RL, MC or TD, tabular or not, all consistent with your answers.</p>
+  </div>
+  <div class="solution">
+    <ol type="a">
+      <li><strong>State:</strong> discretised moisture per bed (e.g. dry / ok / wet), a <em>dry-hours counter</em> per bed (0–5, needed for Markov because death depends on the last 6 hours), tank level (discretised), hour of day (refill at midnight, sun strength) and forecast. Size: \(3^3\cdot6^3\cdot\text{tank}\cdot24\cdot3\). That's large but finite.</li>
+      <li><strong>Actions:</strong> a water level for each bed, \(\{0,\text{low},\text{high}\}^3=27\) joint actions, minus those the tank can't supply.</li>
+      <li><strong>Reward:</strong> −(water cost) per step, small (≈ −0.1 per unit). Small positive (≈ +1) per bed in the healthy moisture band. A large penalty (≈ −1000) when a plant dies, since losing plants dominates water cost.</li>
+      <li><strong>Stochastic:</strong> weather (rain, sun) changes moisture unpredictably.</li>
+      <li><strong>Continuing</strong> (the greenhouse runs indefinitely), so \(\gamma&lt;1\). Episodic per growing season is acceptable if argued.</li>
+      <li><strong>Stationary</strong> because hour-of-day and dry counters are in the state. Drop them and the same state would need different actions at different times, making it non-stationary.</li>
+      <li><strong>RL</strong> (weather and plant-response dynamics aren't known exactly; DP only if a full weather/soil model were given). <strong>TD</strong> (continuing, no natural terminal). <strong>Tabular</strong> works with this coarse discretisation. With continuous sensors you'd argue for function approximation.</li>
+    </ol>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="../index.html">← Course index</a>
+  <a href="../reference/formula-sheet.html">Formula sheet</a>
+  <span class="spacer"></span>
+  <a href="0002-returns-and-values.html">Next: Returns &amp; values →</a>
+</nav>
+
+</main>
+</body>
+</html>

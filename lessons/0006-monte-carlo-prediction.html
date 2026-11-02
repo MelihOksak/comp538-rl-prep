@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L6 · Monte Carlo Prediction</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0006">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 6 of 9</p>
+  <h1>Monte Carlo prediction</h1>
+  <p class="meta">≈ 12 min read · 13 questions · Slides 4 (Model-Free Prediction, pp. 1–10)</p>
+  <nav class="lesson-nav">
+    <a href="0005-value-iteration.html">← Prev: Value iteration</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0007-td-learning.html">Next: TD(0) and MC vs TD →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#qvalues">MC for Q-values</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>Every MT1 has a Monte Carlo table.</strong> Fall 19 Q2a–b: first-visit and every-visit \(V\) from two episodes (16 pts). Spring 21 Q3a–b: every-visit \(Q\), then incremental updates with counts (16 pts). Spring 23 Q3a: first-visit \(Q\) with \(\gamma=0.5\) (8 pts). Spring 25 Q3a–c: every-visit \(V(A)\), a first-visit \(Q\) table and the greedy action (16 pts). These are reliable points, provided you get the bookkeeping right.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Why learn from samples?</h3>
+<p>Dynamic programming needs \(\mathcal{T}\) and \(\mathcal{R}\) to average over every possible outcome (an <em>expected backup</em>). Often you don't have them: a robot's dynamics may be unknown or unreliable, or a simulator can produce samples even though enumerating all outcomes is impractical. A <em>sample backup</em> instead uses outcomes you actually observed, \((S_t,A_t,R_{t+1},S_{t+1})\). One sample is cheap but noisy, so accuracy needs many samples.</p>
+
+<h3>Three different questions about the data</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Question</th><th>Distinction</th></tr></thead>
+  <tbody>
+    <tr><td>Do we use (or learn) an environment model?</td><td>Model-based / model-free</td></tr>
+    <tr><td>Can we collect more interaction data while learning?</td><td>Online / offline (fixed data)</td></tr>
+    <tr><td>Does the behaviour that generated the data match the policy being evaluated?</td><td>On-policy / off-policy</td></tr>
+  </tbody>
+  <caption>Slides 4, p. 5. These are three independent axes. This lesson covers tabular, model-free, on-policy prediction of a fixed π.</caption>
+</table></div>
+
+<h3>Vocabulary</h3>
+<p>A <strong>transition</strong> is one \((S_t,A_t,R_{t+1},S_{t+1})\). A <strong>trajectory</strong> (or roll-out) is a sequence of transitions. An <strong>episode</strong> is a trajectory that runs from a start state to termination. The <strong>return</strong> \(G_t\) is the discounted sum of rewards after time \(t\).</p>
+
+<h3>Monte Carlo prediction</h3>
+<p>The value is defined as an expectation, \(v_\pi(s)=\mathbb{E}_\pi[G_t\mid S_t=s]\). Monte Carlo (MC) estimates that expectation the obvious way: <strong>follow \(\pi\), record complete episodes, and average the returns that followed visits to \(s\).</strong> One observed return is a <em>sample</em>, not the expectation. You only get a return once the episode has ended, which is why MC needs <strong>complete, terminating episodes</strong>.</p>
+<p>Compute returns <strong>backwards</strong> from the end. With \(G_T=0\), work through \(G_t=R_{t+1}+\gamma G_{t+1}\) for \(t=T-1,\dots,0\). This is faster and less error-prone than summing \(\sum_k\gamma^k R_{t+k+1}\) from scratch at every step.</p>
+
+<h3>Which visits count?</h3>
+<ul>
+  <li><strong>First-visit MC:</strong> in each episode, use only the return after the <em>first</em> visit to \(s\).</li>
+  <li><strong>Every-visit MC:</strong> use the return after <em>every</em> visit to \(s\). An episode can contribute several returns, and \(N(s)\) counts all of them.</li>
+</ul>
+<p>If \(s\) appears at most once per episode, the two give identical estimates.</p>
+
+<h3>From an average to an incremental update</h3>
+<p>You don't need to store every return. When a new return \(G\) arrives, increment the count \(N(s)\) and nudge the estimate:</p>
+\[V(s)\leftarrow \frac{(N(s)-1)V(s)+G}{N(s)} = V(s)+\frac{1}{N(s)}\big[G-V(s)\big]\]
+<p>This is a special case of the <strong>common update form</strong> used throughout the course, with target \(U_t\) and step size \(\alpha\):</p>
+\[V(S_t)\leftarrow V(S_t)+\alpha\big[U_t-V(S_t)\big]\]
+<p>Read it as “move a fraction \(\alpha\) of the way from the old estimate toward the target”. For MC the target is \(U_t=G_t\).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Step size</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>\(\alpha=1/N(s)\)</td><td>Exact sample mean of all included returns. Every return weighs the same, and the initial value is forgotten after the first update.</td></tr>
+    <tr><td>Constant \(\alpha\)</td><td>Recency weighting: the newest return gets weight \(\alpha\), the one before \(\alpha(1-\alpha)\), and so on. The result depends on episode order and the initial value still carries weight \((1-\alpha)^n\). Better for <em>non-stationary</em> problems.</td></tr>
+  </tbody>
+</table></div>
+<p>\(1/N\) is one decaying schedule that meets the <strong>Robbins–Monro conditions</strong> \(\sum_n\alpha_n=\infty\) and \(\sum_n\alpha_n^2&lt;\infty\). The first condition means the steps can still move the estimate arbitrarily far. The second means the noise eventually dies out. Not every decay schedule satisfies both (for example, \(1/n^2\) decays too fast).</p>
+
+<h3>First-visit MC prediction, step by step</h3>
+<ol>
+  <li>Fix \(\pi\). Initialise \(V(s)=0\) and \(N(s)=0\) for nonterminal states.</li>
+  <li>Generate a complete episode following \(\pi\).</li>
+  <li>Compute its returns backwards: \(G_T=0\), \(G_t=R_{t+1}+\gamma G_{t+1}\).</li>
+  <li>Scan in time order. At the <em>first</em> visit to each state, increment \(N(S_t)\) and update \(V(S_t)\leftarrow V(S_t)+\frac{1}{N(S_t)}[G_t-V(S_t)]\).</li>
+  <li>Repeat with another episode. \(N\) keeps counting across episodes.</li>
+</ol>
+<p><strong>Every-visit version:</strong> drop the “first” check in step 4 and update at every occurrence. <strong>Constant-\(\alpha\) version:</strong> replace \(1/N(S_t)\) by \(\alpha\) and keep the visit rule.</p>
+
+<h3>Strengths and weaknesses</h3>
+<p>The MC target is <strong>unbiased</strong>: \(\mathbb{E}_\pi[G_t\mid S_t=s]=v_\pi(s)\) by definition, and no other estimate enters the target. Its <strong>variance is often high</strong>, because \(G_t\) adds up the randomness of every action, transition and reward until termination. MC also doesn't bootstrap, so it never relies on the Markov assumption to share information between states. The Lesson 7 comparison with TD hinges on this.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Return, computed backwards</span>
+  \[G_T=0,\qquad G_t=R_{t+1}+\gamma G_{t+1}=\sum_{k=0}^{T-t-1}\gamma^k R_{t+k+1}\]
+</div>
+
+<div class="formula">
+  <span class="label">MC estimate (batch form)</span>
+  \[V(s)=\frac{1}{N(s)}\sum_{i=1}^{N(s)} G^{(i)}(s),\qquad Q(s,a)=\frac{1}{N(s,a)}\sum_{i=1}^{N(s,a)} G^{(i)}(s,a)\]
+  <p class="note">\(G^{(i)}\) are the included returns: first visits only, or every visit.</p>
+</div>
+
+<div class="formula">
+  <span class="label">Incremental update</span>
+  \[N(s)\leftarrow N(s)+1,\qquad V(s)\leftarrow V(s)+\frac{1}{N(s)}\big[G_t-V(s)\big]\]
+  \[\text{constant step: } V(S_t)\leftarrow V(S_t)+\alpha\big[G_t-V(S_t)\big]\]
+</div>
+
+<div class="formula">
+  <span class="label">Robbins–Monro conditions</span>
+  \[\sum_{n=1}^{\infty}\alpha_n=\infty,\qquad \sum_{n=1}^{\infty}\alpha_n^2&lt;\infty\]
+  <p class="note"><a href="../reference/formula-sheet.html#mc">MC on the formula sheet →</a></p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: one grid episode</h2>
+<p>Fixed policy “always right” on the 2×2 grid, \(\gamma=0.5\). One observed episode (slides 4, pp. 6–8):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>\(t\)</th><th>\(S_t\)</th><th>\(A_t\)</th><th class="num">\(R_{t+1}\)</th><th>\(S_{t+1}\)</th><th class="num">\(G_t\)</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>(1,1)</td><td>right</td><td class="num">−0.04</td><td>(1,1)</td><td class="num">0.19</td></tr>
+    <tr><td>1</td><td>(1,1)</td><td>right</td><td class="num">−0.04</td><td>(1,2)</td><td class="num">0.46</td></tr>
+    <tr><td>2</td><td>(1,2)</td><td>right</td><td class="num">+1</td><td>goal</td><td class="num">1</td></tr>
+  </tbody>
+</table></div>
+<p><strong>Backwards:</strong> \(G_3=0\). \(G_2=1+0.5(0)=1\). \(G_1=-0.04+0.5(1)=0.46\). \(G_0=-0.04+0.5(0.46)=0.19\).</p>
+<p><strong>Which visits count for (1,1)?</strong> It is visited at \(t=0\) (return 0.19) and \(t=1\) (return 0.46).</p>
+<ul>
+  <li>First-visit: \(V((1,1))=0.19\).</li>
+  <li>Every-visit: \(V((1,1))=(0.19+0.46)/2=0.325\).</li>
+  <li>Both: \(V((1,2))=1\), since it is visited once.</li>
+</ul>
+<p><strong>Constant \(\alpha=0.5\), first-visit, from \(V=0\)</strong> (slide 15): \(V((1,1))\leftarrow0+0.5(0.19-0)=0.095\), and \(V((1,2))\leftarrow0+0.5(1-0)=0.5\). The model-based true values are \(v_\pi((1,1))\approx0.051\) and \(v_\pi((1,2))\approx0.836\). One episode is just one noisy sample.</p>
+
+<h2 id="qvalues"><span class="num">4</span>MC for Q-values: the exam's favourite twist</h2>
+<p>The slides do MC for \(V\). Past exams ask for \(Q(s,a)\) and note that “it is trivial to extend”. It is, as long as you change the <em>unit of visiting</em>: a visit is now to the <strong>pair \((s,a)\)</strong>, not to the state.</p>
+<p>Episode \((B,x,-1)\to(B,y,+2)\to(A,y,+2)\to(A,y,+1)\to T\) with \(\gamma=0.5\). Backwards: \(G_4=1\) for \((A,y)\), \(G_3=2+0.5(1)=2.5\) for \((A,y)\), \(G_2=2+0.5(2.5)=3.25\) for \((B,y)\), \(G_1=-1+0.5(3.25)=0.625\) for \((B,x)\). State \(B\) appears twice, but with different actions, so <em>both</em> are first visits of their pairs. \((A,y)\) appears twice with the same action, so first-visit keeps only 2.5 while every-visit keeps 2.5 and 1. (These are the Spring 23 Q3a episode-2 returns.)</p>
+<p>Exam conventions: an episode is written as \((s,a,r)\) tuples, where \(r\) is the reward <em>received after</em> taking \(a\) in \(s\). The terminal value is 0. A pair that never appears has <strong>no estimate</strong>, so leave its cell empty (Spring 25). The greedy action is the argmax over each state's row of the Q-table.</p>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>For Q-values, “first visit” is per (s, a) pair.</strong> \((B,y)\) then \((B,x)\) in one episode are two different first visits.</li>
+  <li><strong>Discount at every step, backwards.</strong> \(G_t=R_{t+1}+\gamma G_{t+1}\). With \(\gamma\ne1\), a common slip is to discount only the last reward or to apply \(\gamma^t\) from the episode start instead of from \(t\).</li>
+  <li><strong>Every-visit divides by the number of visits, not the number of episodes.</strong> Fall 19: \(A\) appears 4 times in 2 episodes, so divide by 4.</li>
+  <li><strong>First- and every-visit coincide when nothing repeats.</strong> Check this first. It saves time and catches mistakes.</li>
+  <li><strong>Incremental updates use cumulative counts.</strong> Spring 21 Q3b: if \(Q(B,x)\) was built from 2 returns, the next return uses \(1/3\), not \(1/1\). Only \(\alpha=1/N\) reproduces the batch average exactly.</li>
+  <li><strong>Constant α depends on order and initialisation.</strong> The same three returns in a different order give a different \(V\). The initial value never fully disappears.</li>
+  <li><strong>No visits means no estimate.</strong> An implementation keeps the initial value, but that is not an MC estimate. In the exam, leave the cell empty or say “no estimate”.</li>
+  <li><strong>MC needs termination.</strong> Continuing tasks never produce a complete return, so MC is not an option there (Spring 23 Q1c). The terminal state's value is 0 and it is never updated.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p>Slides <a href="../4%20-%20Model-Free%20Prediction.pdf">4 – Model-Free Prediction</a>, pp. 1–10. For depth: Sutton &amp; Barto, <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=114">§5.1 Monte Carlo Prediction</a> (p. 92), <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=118">§5.2 MC Estimation of Action Values</a> (p. 96) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=52">§2.4 Incremental Implementation</a> (p. 30). <a href="http://incompleteideas.net/book/RLbook2020.pdf">Online copy</a>. Video: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lecture 4</a>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude about anything unclear. Paste your return table for a past-paper episode and ask it to check the bookkeeping line by line.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 2/3).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In first-visit MC prediction, which returns are averaged to estimate \(V(s)\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">The returns after every visit to s, in every episode</li>
+    <li data-key="b">The return after the first visit to s, per episode</li>
+    <li data-key="c">The return of the first episode that ever contains s</li>
+    <li data-key="d">The return from the start state of each single episode</li>
+  </ol>
+  <div class="solution"><p>Each episode contributes <em>at most one</em> return for \(s\): the one following its first occurrence in that episode. (a) is every-visit MC. (c) would ignore every later episode. (d) is the return of the start state, which is only relevant if \(s\) happens to be the start.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>You evaluate a fixed policy \(\pi\) from a stored log of complete episodes that were generated by \(\pi\) itself. You have no transition probabilities and cannot collect new data. Which description fits?</p></div>
+  <ol class="opts">
+    <li data-key="a">Model-based, online, off-policy</li>
+    <li data-key="b">Model-free, online, off-policy</li>
+    <li data-key="c">Model-based, offline, on-policy</li>
+    <li data-key="d">Model-free, offline, on-policy</li>
+  </ol>
+  <div class="solution"><p><strong>Model-free:</strong> no \(\mathcal{T}\) or \(\mathcal{R}\) is used. <strong>Offline:</strong> the data is fixed and no new interaction is possible. <strong>On-policy:</strong> the behaviour that generated the data is the policy being evaluated. The three axes are independent, so check each one separately.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Starting from the sample mean of \(N\) returns, derive the incremental MC update. Then explain what changes if you replace \(1/N\) by a constant \(\alpha\).</p></div>
+  <div class="solution">
+    <p>Let \(V_{N-1}\) be the mean of the first \(N-1\) returns. Then</p>
+    \[V_N=\frac{1}{N}\sum_{i=1}^{N}G_i=\frac{(N-1)V_{N-1}+G_N}{N}=V_{N-1}+\frac{1}{N}\big[G_N-V_{N-1}\big].\]
+    <p>So: increment \(N(s)\), then move the estimate a fraction \(1/N(s)\) toward the new return. With <strong>constant \(\alpha\)</strong> the newest return always gets weight \(\alpha\) and older ones decay geometrically by \((1-\alpha)\). That is a recency-weighted average. It tracks a changing (non-stationary) target, but it no longer equals the sample mean. It depends on the order of returns, and the initial value keeps weight \((1-\alpha)^n\).</p>
+  </div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which step-size sequence satisfies <em>both</em> Robbins–Monro conditions, \(\sum_n\alpha_n=\infty\) and \(\sum_n\alpha_n^2&lt;\infty\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">\(\alpha_n = 1/n\)</li>
+    <li data-key="b">\(\alpha_n = 0.1\)</li>
+    <li data-key="c">\(\alpha_n = 1/n^2\)</li>
+    <li data-key="d">\(\alpha_n = 0.5^n\)</li>
+  </ol>
+  <div class="solution"><p>\(\sum 1/n\) diverges (harmonic series) and \(\sum 1/n^2=\pi^2/6\) converges, so both conditions hold. A constant \(0.1\) has \(\sum\alpha_n^2=\infty\): the noise never dies out, which is good for tracking but means no convergence to a point. \(1/n^2\) and \(0.5^n\) have finite sums, so they stop moving too early.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>One episode, \(\gamma=0.5\), written as (state, reward received on leaving it): \((A,+1)\to(B,+2)\to(A,-2)\to(C,+8)\to\) terminate. Compute every return, then the first-visit and every-visit estimates of \(V(A)\).</p></div>
+  <div class="answers">
+    <label>\(G_0\) = <input data-answer="2.5"></label>
+    <label>\(G_1\) = <input data-answer="3"></label>
+    <label>\(G_2\) = <input data-answer="2"></label>
+    <label>\(G_3\) = <input data-answer="8"></label>
+    <label>first-visit \(V(A)\) = <input data-answer="2.5"></label>
+    <label>every-visit \(V(A)\) = <input data-answer="2.25"></label>
+  </div>
+  <div class="solution">
+    <p>Backwards from \(G_4=0\): \(G_3=8\). \(G_2=-2+0.5(8)=2\). \(G_1=2+0.5(2)=3\). \(G_0=1+0.5(3)=2.5\).</p>
+    <p>\(A\) is visited at \(t=0\) (return 2.5) and \(t=2\) (return 2). First-visit: \(V(A)=2.5\). Every-visit: \((2.5+2)/2=2.25\).</p>
+  </div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>When are the first-visit and every-visit MC estimates of \(V(s)\) guaranteed to be identical?</p></div>
+  <ol class="opts">
+    <li data-key="a">When the discount factor is exactly equal to one</li>
+    <li data-key="b">When every episode has exactly the same total length</li>
+    <li data-key="c">When the state appears at most once per episode</li>
+    <li data-key="d">When the step size is constant instead of 1/N</li>
+  </ol>
+  <div class="solution"><p>The two rules differ only in how they treat <em>repeat</em> visits within an episode. With no repeats they include exactly the same returns. The discount, episode lengths and step size don't matter here: Q5 has \(\gamma\ne1\) and they differ, and Fall 19 has \(\gamma=1\) and they still differ.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>After two episodes, state \(C\) has never appeared. What should you write for \(V(C)\) in an exam's MC table?</p></div>
+  <ol class="opts">
+    <li data-key="a">Leave it empty: no return has been observed yet</li>
+    <li data-key="b">Write zero: unvisited states are worth nothing at all</li>
+    <li data-key="c">Write the mean of the other states' estimates here</li>
+    <li data-key="d">Write the terminal value, since C was never reached</li>
+  </ol>
+  <div class="solution"><p>An MC estimate is an average of observed returns. With \(N(C)=0\) there is nothing to average. Spring 25 says explicitly: “Leave the cells empty if there are no estimates.” A program would still hold the initial value (often 0), but that is initialisation, not evidence. Its true value could be anything.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text">
+    <p>Undiscounted (\(\gamma=1\)). Two episodes, written as (state, reward):</p>
+    <p>E1: \((A,+2)\to(B,-1)\to(A,+3)\to(A,-2)\to\) terminate<br>
+    E2: \((B,+1)\to(B,+3)\to(A,-1)\to\) terminate</p>
+    <p>Fill in both tables. Show the returns for every time step.</p>
+  </div>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th></th><th>\(V(A)\)</th><th>\(V(B)\)</th></tr></thead>
+    <tbody>
+      <tr><td>First-visit</td><td><input data-answer="0.5"></td><td><input data-answer="1.5"></td></tr>
+      <tr><td>Every-visit</td><td><input data-answer="0"></td><td><input data-answer="5/3"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p><strong>E1 returns</strong> (backwards): \(t=3\) \(A\): −2. \(t=2\) \(A\): 3−2 = 1. \(t=1\) \(B\): −1+1 = 0. \(t=0\) \(A\): 2+0 = 2.</p>
+    <p><strong>E2 returns:</strong> \(t=2\) \(A\): −1. \(t=1\) \(B\): 3−1 = 2. \(t=0\) \(B\): 1+2 = 3.</p>
+    <p><strong>First-visit:</strong> \(V(A)=(2+(-1))/2=0.5\). \(V(B)=(0+3)/2=1.5\).</p>
+    <p><strong>Every-visit:</strong> \(V(A)=(2+1-2-1)/4=0\). \(V(B)=(0+3+2)/3=5/3\approx1.667\).</p>
+    <p class="small muted">Divide by the number of included returns (4 for A, 3 for B), not by the number of episodes.</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>After four episodes, every-visit MC has \(V(A)=1.5\) built from \(N(A)=4\) returns. A fifth episode visits \(A\) twice, with returns 3 (first visit) and 0 (second visit). Apply <em>incremental</em> \(1/N\) updates in time order. Then check your result against the batch average of all six returns.</p></div>
+  <div class="answers">
+    <label>\(V(A)\) after the first update = <input data-answer="1.8"></label>
+    <label>\(V(A)\) after the second update = <input data-answer="1.5"></label>
+  </div>
+  <div class="solution">
+    <p>First update: \(N\leftarrow5\), \(V\leftarrow1.5+\frac15(3-1.5)=1.8\).</p>
+    <p>Second update: \(N\leftarrow6\), \(V\leftarrow1.8+\frac16(0-1.8)=1.5\).</p>
+    <p>Batch check: the four old returns sum to \(4\times1.5=6\), so the six returns sum to \(6+3+0=9\), and \(9/6=1.5\). ✓ The counts are <em>cumulative</em>. Restarting at \(N=1\) would wrongly give \(V=3\), then \(1.5\) by luck.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Start from \(V(s)=0\). Three returns for \(s\) arrive. Compute the final estimate under each schedule.</p></div>
+  <div class="answers">
+    <label>\(\alpha=0.5\), order 4, 0, 2: \(V\) = <input data-answer="1.5"></label>
+    <label>\(\alpha=0.5\), order 2, 0, 4: \(V\) = <input data-answer="2.25"></label>
+    <label>\(\alpha=1/N\), either order: \(V\) = <input data-answer="2"></label>
+  </div>
+  <div class="solution">
+    <p>Order 4, 0, 2: \(0\to0+0.5(4)=2\to2+0.5(0-2)=1\to1+0.5(2-1)=1.5\).</p>
+    <p>Order 2, 0, 4: \(0\to1\to0.5\to0.5+0.5(4-0.5)=2.25\).</p>
+    <p>\(1/N\): the sample mean \((4+0+2)/3=2\), whatever the order.</p>
+    <p>With constant \(\alpha=0.5\) the weights are 0.5 (newest), 0.25, 0.125, plus 0.125 on the initial value. For order 4, 0, 2: \(0.5(2)+0.25(0)+0.125(4)+0.125(0)=1.5\). ✓ Recency weighting means the last return dominates.</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>(a) Why is the MC target \(G_t\) an unbiased estimate of \(v_\pi(S_t)\)? (b) Why is its variance often high? (c) Why can't MC be used for a continuing task?</p></div>
+  <div class="solution">
+    <p><strong>(a)</strong> By definition \(v_\pi(s)=\mathbb{E}_\pi[G_t\mid S_t=s]\). A return sampled by actually following \(\pi\) has exactly that expectation. No current estimate enters the target, so errors in the table can't leak in.</p>
+    <p><strong>(b)</strong> \(G_t\) accumulates the randomness of <em>every</em> action choice, transition and reward until termination. Long, stochastic episodes give widely spread returns.</p>
+    <p><strong>(c)</strong> The return is only known when the episode ends. In a continuing task it never ends, so no complete target ever arrives and MC can't update. Use TD instead (Lesson 7).</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text">
+    <p><em>In the style of Spring 23 Q3a–b.</em> An unknown MDP has states \(\{A,B\}\), actions \(\{x,y\}\), \(\gamma=0.5\) and terminal value 0. Each tuple is \((s,a,r)\):</p>
+    <p>E1: \((A,x,+2)\to(B,y,-2)\to(A,x,+4)\to\) terminate<br>
+    E2: \((B,x,+1)\to(A,y,0)\to(B,y,+2)\to\) terminate<br>
+    E3: \((A,y,-1)\to(B,y,+2)\to(B,x,-4)\to\) terminate</p>
+    <p>(a) Fill in the <strong>first-visit</strong> MC Q-table. Show the returns. (b) Give the greedy policy implied by your table.</p>
+  </div>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>\(Q(s,a)\)</th><th>\(A\)</th><th>\(B\)</th></tr></thead>
+    <tbody>
+      <tr><td>\(x\)</td><td><input data-answer="2"></td><td><input data-answer="-1.25"></td></tr>
+      <tr><td>\(y\)</td><td><input data-answer="0"></td><td><input data-answer="2/3"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p><strong>Returns</strong> (backwards, \(\gamma=0.5\)):</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Episode 1</th><th>Episode 2</th><th>Episode 3</th></tr></thead>
+      <tbody>
+        <tr><td>\(G_2=4\), \((A,x)\)</td><td>\(G_2=2\), \((B,y)\)</td><td>\(G_2=-4\), \((B,x)\)</td></tr>
+        <tr><td>\(G_1=-2+0.5(4)=0\), \((B,y)\)</td><td>\(G_1=0+0.5(2)=1\), \((A,y)\)</td><td>\(G_1=2+0.5(-4)=0\), \((B,y)\)</td></tr>
+        <tr><td>\(G_0=2+0.5(0)=2\), \((A,x)\)</td><td>\(G_0=1+0.5(1)=1.5\), \((B,x)\)</td><td>\(G_0=-1+0.5(0)=-1\), \((A,y)\)</td></tr>
+      </tbody>
+    </table></div>
+    <p><strong>First visits:</strong> in E1, \((A,x)\) repeats, so keep only \(G_0=2\). In E3, \(B\) appears twice with <em>different</em> actions, so both \((B,y)\) and \((B,x)\) count.</p>
+    <p>\(Q(A,x)=2\). \(Q(A,y)=(1+(-1))/2=0\). \(Q(B,x)=(1.5+(-4))/2=-1.25\). \(Q(B,y)=(0+2+0)/3=2/3\).</p>
+    <p><strong>(b)</strong> Take the argmax in each column: \(\pi(A)=x\) (2 &gt; 0) and \(\pi(B)=y\) (0.667 &gt; −1.25).</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same three episodes as Q12. Now use <strong>every-visit</strong> MC. Which entries change? Give the two values below.</p></div>
+  <div class="answers">
+    <label>every-visit \(Q(A,x)\) = <input data-answer="3"></label>
+    <label>every-visit \(Q(B,y)\) = <input data-answer="2/3"></label>
+  </div>
+  <div class="solution">
+    <p>Only pairs that repeat <em>within</em> an episode can change. That's just \((A,x)\) in E1, with returns 2 and 4, so \(Q(A,x)=(2+4)/2=3\).</p>
+    <p>\((B,y)\) appears in all three episodes but only once in each, so it stays \(2/3\). The greedy policy is unchanged. The B-twice-in-E3 case is not a repeat, because the pairs differ.</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0005-value-iteration.html">← Prev: Value iteration</a>
+  <a href="../index.html">Course index</a>
+  <a href="../reference/formula-sheet.html">Formula sheet</a>
+  <span class="spacer"></span>
+  <a href="0007-td-learning.html">Next: TD(0) and MC vs TD →</a>
+</nav>
+
+</main>
+</body>
+</html>
