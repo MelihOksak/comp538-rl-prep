@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L18 · PG Theorem &amp; REINFORCE</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0018">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 18 of 19</p>
+  <h1>The policy gradient theorem &amp; REINFORCE</h1>
+  <p class="meta">≈ 12 min read · 14 questions · Slides 8 (Policy Gradients), slides 29–45</p>
+  <nav class="lesson-nav">
+    <a href="0017-policy-parametrization-score.html">← Prev: Policy parametrization &amp; scores</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0019-baselines-advantage-critic.html">Next: Baselines, advantage &amp; critics →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p>Fall 19 MT3 Q2 (42 pts) did one REINFORCE Δw with a linear softmax and an MC return, then asked how to reduce variance. No recent MT2 has a by-hand REINFORCE update, but the PG theorem and \(\theta\leftarrow\theta+\alpha\,\delta\,\nabla\ln\pi\) are on the Spring 25 equation sheet unlabelled, and Spring 23 MT2 T/F asked: “multiple rollouts reduce policy-gradient variance” (T) and “policy parametrization has no effect on vanilla PG” (F). The fork is small enough to compute any of this by hand.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>How likely is a trajectory?</h3>
+<p>A trajectory τ is a sequence of states, actions and rewards (<a href="../8%20-%20Policy%20Gradients.pdf#page=29">slide 29</a>):</p>
+\[\Pr\{\tau\mid\boldsymbol\theta\}=\Pr\{s_0\}\prod_{t=0}^{T-1}\pi(a_t\mid s_t,\boldsymbol\theta)\,\mathcal M(s_t,a_t,r_{t+1},s_{t+1}).\]
+<p>\(\mathcal M\) is the probability of the reward and next state (1 at every step in the deterministic fork). Only the π factors contain θ. Notation trap: τ here is a trajectory; in deck 7 it was the Polyak rate.</p>
+
+<h3>Differentiate the objective over episodes</h3>
+<p>\(J(\boldsymbol\theta)=\sum_\tau\Pr\{\tau\mid\boldsymbol\theta\}G_0(\tau)\), and \(G_0(\tau)\) has no θ. Using the likelihood-ratio trick again (<a href="../8%20-%20Policy%20Gradients.pdf#page=30">slide 30</a>):</p>
+\[\nabla J=\sum_\tau\Pr\{\tau\mid\boldsymbol\theta\}\,\nabla\ln\Pr\{\tau\mid\boldsymbol\theta\}\,G_0(\tau)\]
+  \[\nabla\ln\Pr\{\tau\mid\boldsymbol\theta\}=\underbrace{\nabla\ln\Pr\{s_0\}}_{0}+\sum_t\nabla\ln\pi(a_t\mid s_t,\boldsymbol\theta)+\underbrace{\sum_t\nabla\ln\mathcal M}_{0}\]
+\[\Rightarrow\ \nabla J(\boldsymbol\theta)=\mathbb E_{\pi_\theta}\Big[G_0\sum_{t=0}^{T-1}\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\Big].\]
+<p>The log turned the product into a sum, and the model terms vanished: <strong>model-free again</strong>. Check on the fork at θ = 0 (scores ±½): up-up \(6(\tfrac12+\tfrac12)=6\), up-down 0, down-up 0, down-down \(2(-1)=-2\); mean \(\tfrac14(6+0+0-2)=1=\nabla J\) ✓ (<a href="../8%20-%20Policy%20Gradients.pdf#page=31">slide 31</a>).</p>
+
+<h3>Reward-to-go: an action can't change the past</h3>
+<p>The second action's term is \((R_1+\gamma R_2)\nabla\ln\pi(A_1\mid S_1)\). But \(R_1\) was already received when \(A_1\) was chosen; at θ = 0 its part averages to \(2[\tfrac12(\tfrac12)+\tfrac12(-\tfrac12)]=0\) (<a href="../8%20-%20Policy%20Gradients.pdf#page=32">slide 32</a>). Drop it. Each action keeps only its <strong>reward-to-go</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=33">slide 33</a>):</p>
+\[G_t=\sum_{k=t}^{T-1}\gamma^{k-t}R_{k+1}\]
+  \[\nabla J(\boldsymbol\theta)=\mathbb E_{\pi_\theta}\Big[\sum_{t=0}^{T-1}\gamma^tG_t\,\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\Big].\]
+<p>The outer \(\gamma^t\) comes from splitting \(G_0=\sum_{k&lt;t}\gamma^kR_{k+1}+\gamma^tG_t\). Same mean, less spread (<a href="../8%20-%20Policy%20Gradients.pdf#page=34">slide 34</a>):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Episode</th><th>Full return \(G_0\sum_t\text{score}_t\)</th><th>Reward-to-go \(\sum_tG_t\,\text{score}_t\)</th></tr></thead>
+  <tbody>
+    <tr><td>up, up</td><td>\(6(\tfrac12+\tfrac12)=6\)</td><td>\(6(\tfrac12)+4(\tfrac12)=5\)</td></tr>
+    <tr><td>up, down</td><td>\(4(\tfrac12-\tfrac12)=0\)</td><td>\(4(\tfrac12)+2(-\tfrac12)=1\)</td></tr>
+    <tr><td>down, up</td><td>\(4(-\tfrac12+\tfrac12)=0\)</td><td>\(4(-\tfrac12)+2(\tfrac12)=-1\)</td></tr>
+    <tr><td>down, down</td><td>\(2(-1)=-2\)</td><td>\(2(-\tfrac12)+0(-\tfrac12)=-1\)</td></tr>
+    <tr><td><strong>Mean / variance</strong></td><td><strong>1 / 9</strong></td><td><strong>1 / 6</strong></td></tr>
+  </tbody>
+</table></div>
+
+<h3>The policy gradient theorem</h3>
+<p>For any differentiable π and the start-state objective (<a href="../8%20-%20Policy%20Gradients.pdf#page=35">slide 35</a>):</p>
+\[\begin{aligned}\nabla_{\boldsymbol\theta}J(\boldsymbol\theta)&=\mathbb E_\pi\Big[\sum_{t=0}^{T-1}\gamma^t\,q^\pi(S_t,A_t)\,\frac{\nabla\pi(A_t\mid S_t,\boldsymbol\theta)}{\pi(A_t\mid S_t,\boldsymbol\theta)}\Big]\\&=\mathbb E_\pi\Big[\sum_{t=0}^{T-1}\gamma^t\,q^\pi(S_t,A_t)\,\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\Big],\end{aligned}\]
+<p>because \(\mathbb E_\pi[G_t\mid S_t=s,A_t=a]=q^\pi(s,a)\). It generalizes the one-step likelihood ratio to multi-step MDPs, replacing \(R_{t+1}\) with the long-term \(q^\pi\). The update is <em>proportional to long-term value</em> and <em>inversely proportional to the action's probability</em>: frequently chosen actions don't win just by being sampled often (in the fork, the likelier action has the smaller score: \(1-p\) vs \(-p\)). And no model, no knowledge of how θ changes the state distribution \(\mu^\pi\). The proof is S&amp;B §13.2 (p. 325) <span class="src" title="Sutton &amp; Barto §13.2, boxed proof on p. 325; the slides state the theorem without proof">📖</span>. On the fork (<a href="../8%20-%20Policy%20Gradients.pdf#page=36">slide 36</a>): Start contributes ½, High and Low ½ each but are visited with probability ½: \(1(\tfrac12)+\tfrac12(\tfrac12)+\tfrac12(\tfrac12)=1\) ✓.</p>
+
+<h3>REINFORCE (Monte Carlo policy gradient)</h3>
+<p>Replace \(q^\pi\) by its unbiased sample \(G_t\) (<a href="../8%20-%20Policy%20Gradients.pdf#page=38">slide 38</a>). Follow \(\pi_\theta\) for an episode, then for t = 0, …, T−1:</p>
+\[G\leftarrow\sum_{k=t+1}^{T}\gamma^{k-t-1}R_k\]
+  \[\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha\,\gamma^t\,G\,\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta).\]
+<p>Variant (<a href="../8%20-%20Policy%20Gradients.pdf#page=39">slide 39</a>): keep θ fixed for the whole episode, sum the weighted scores, update once; or average several episodes' sums before updating. <strong>Averaging independent episodes reduces variance.</strong></p>
+
+<h3>Two ways time enters</h3>
+<p>(<a href="../8%20-%20Policy%20Gradients.pdf#page=41">slide 42</a>) Mean update over the fork's four episodes at θ = 0: \(\gamma^tG_t\) with γ = ½ → 0.50; \(G_t\) with γ = ½ (no outer \(\gamma^t\)) → 0.75; γ = 1 → 1.00. <strong>Most PG code drops the outer \(\gamma^t\)</strong>, a deliberate approximation: keeping γ inside the return shortens the credit horizon, and dropping the outer one gives later decisions full weight.</p>
+
+<h3>Beyond the fork</h3>
+<p>Baxter et al.'s puck (<a href="../8%20-%20Policy%20Gradients.pdf#page=42">slides 44–45</a>): a softmax over four thrusts; for freely adjustable 2-D force, output a mean per axis and sample a 2-D Gaussian. Their learning curve needs ~10⁸ iterations: high variance costs data. To measure a gradient estimator's variability, fix the policy, collect many episodes, and look at the spread of their estimates.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+<div class="formula">
+  <span class="label">Policy gradient theorem</span>
+  \[\nabla J(\boldsymbol\theta)=\mathbb E_\pi\Big[\sum_t\gamma^t\,q^\pi(S_t,A_t)\,\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\Big]\]
+  <p class="note"><a href="../reference/formula-sheet-mt2.html#pg-theorem">Formula sheet →</a></p>
+</div>
+<div class="formula">
+  <span class="label">REINFORCE</span>
+  \[\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha\,\gamma^tG_t\,\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\quad(t=0,\dots,T-1)\]
+  <p class="note">Per-episode: \(\hat g=\sum_t\gamma^tG_t\nabla\ln\pi(A_t\mid S_t)\), then \(\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha\hat g\). <a href="../reference/formula-sheet-mt2.html#reinforce">Formula sheet →</a></p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: one REINFORCE episode (slide 41)</h2>
+<p>Fork, θ = 0, γ = 1, α = 0.1. Episode: Start, <strong>down</strong> (+2), Low, <strong>up</strong> (+2), end.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>t</th><th>Action</th><th class="num">\(R_{t+1}\)</th><th class="num">\(G_t\)</th><th class="num">Score</th><th class="num">\(G_t\times\)score</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>down</td><td class="num">2</td><td class="num">4</td><td class="num">−½</td><td class="num">−2</td></tr>
+    <tr><td>1</td><td>up</td><td class="num">2</td><td class="num">2</td><td class="num">+½</td><td class="num">+1</td></tr>
+  </tbody>
+</table></div>
+<p>\(\hat g=-2+1=-1\), so θ ← 0 + 0.1(−1) = <strong>−0.1</strong>: the policy becomes <em>less</em> likely to go up, while the true gradient is +1. Is something wrong? <strong>No.</strong> The four episodes' estimates are 5, 1, −1, −1, with mean 1. A single episode is a noisy estimate; that's the variance problem lesson 19 attacks.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe (REINFORCE by hand)</h2>
+<ol>
+  <li>Write the episode as rows \((t, S_t, A_t, R_{t+1})\).</li>
+  <li>Compute \(G_t\) backwards. Decide whether to keep the outer \(\gamma^t\) (the slides' and S&amp;B's box do; say so if you drop it).</li>
+  <li>Compute each score at the <em>current</em> θ (per-episode variant: all at the same θ).</li>
+  <li>Sum \(\gamma^tG_t\times\text{score}\) and step \(\boldsymbol\theta+\alpha\hat g\). Vector scores: keep them as scalar × feature vector until the end.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Only π depends on θ</strong> in \(\Pr\{\tau\mid\boldsymbol\theta\}\). That's why the gradient is model-free.</li>
+  <li><strong>Each action gets its reward-to-go</strong>, not the whole return. Same mean, lower variance.</li>
+  <li><strong>The PG theorem uses \(q^\pi\), not \(R_{t+1}\).</strong> REINFORCE samples \(q^\pi\) by \(G_t\).</li>
+  <li><strong>The outer \(\gamma^t\)</strong> belongs to the start-state objective; most code drops it on purpose.</li>
+  <li><strong>One episode can point the wrong way</strong> (−1 vs +1). Only the average is the gradient.</li>
+  <li><strong>REINFORCE waits for the episode to end</strong>: it is Monte Carlo.</li>
+  <li><strong>Averaging several episodes</strong> per update reduces variance (Spring 23 T/F: true).</li>
+  <li><strong>Likelier actions get smaller scores</strong>: the theorem's \(1/\pi\) stops frequent actions winning by frequency alone.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../8%20-%20Policy%20Gradients.pdf#page=29">Slides 8, slides 29–45</a> (PDF pages 29–43). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=346">§13.2 The policy gradient theorem</a> (p. 324) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=348">§13.3 REINFORCE</a> (p. 326).</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for a 3-step episode with a linear-softmax policy and two features. Do one REINFORCE update with and without the outer \(\gamma^t\).</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. The fork: Start —up +2→ High, —down +2→ Low; High: up +4, down +2; Low: up +2, down 0; \(p=\pi(\text{up})\) everywhere.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In \(\Pr\{\tau\mid\boldsymbol\theta\}=\Pr\{s_0\}\prod_t\pi(a_t\mid s_t,\boldsymbol\theta)\mathcal M(\cdot)\), which factors depend on θ?</p></div>
+  <ol class="opts">
+    <li data-key="a">the start distribution and the policy factors</li>
+    <li data-key="b">only the policy factors \(\pi(a_t\mid s_t,\boldsymbol\theta)\), nothing else</li>
+    <li data-key="c">the model factors and the policy factors</li>
+    <li data-key="d">every factor, since trajectories depend on θ</li>
+  </ol>
+  <div class="solution"><p>Slide 29: only π. So \(\nabla\ln\Pr\{\tau\}=\sum_t\nabla\ln\pi(a_t\mid s_t)\): no model needed.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>At p = 0.75, what is the probability of the trajectory Start, down, Low, up, end? And its \(G_0\) (γ = 1)?</p></div>
+  <div class="answers">
+    <label>Pr = <input data-answer="0.1875"></label>
+    <label>\(G_0\) = <input data-answer="4"></label>
+  </div>
+  <div class="solution"><p>\((1-p)\cdot p=0.25\times0.75=0.1875\) (all \(\mathcal M\) factors are 1). \(G_0=2+2=4\).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>θ = 0, γ = 1. For the episode <em>up, down</em>, compute the full-return estimate \(G_0\sum_t\text{score}_t\) and the reward-to-go estimate \(\sum_tG_t\,\text{score}_t\).</p></div>
+  <div class="answers">
+    <label>full return = <input data-answer="0"></label>
+    <label>reward-to-go = <input data-answer="1"></label>
+  </div>
+  <div class="solution"><p>\(G_0=4\), \(G_1=2\); scores +½ (up), −½ (down). Full: \(4(\tfrac12-\tfrac12)=0\). Reward-to-go: \(4(\tfrac12)+2(-\tfrac12)=1\).</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Now θ = ln 3 (p = 0.75), γ = 1, α = 0.1. Episode <em>up, down</em>. Per-episode REINFORCE (reward-to-go): give \(\hat g\) and Δθ.</p></div>
+  <div class="answers">
+    <label>\(\hat g\) = <input data-answer="-0.5"></label>
+    <label>Δθ = <input data-answer="-0.05"></label>
+  </div>
+  <div class="solution"><p>Scores at p = 0.75: up \(1-p=0.25\), down \(-p=-0.75\). \(G_0=4\), \(G_1=2\). \(\hat g=4(0.25)+2(-0.75)=1-1.5=-0.5\). Δθ = 0.1(−0.5) = −0.05.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Why may we drop rewards received <em>before</em> \(A_t\) from its weight?</p></div>
+  <ol class="opts">
+    <li data-key="a">they are always zero in any episodic task without discounting</li>
+    <li data-key="b">dropping them makes the estimator biased, but it learns faster</li>
+    <li data-key="c">their expected contribution is zero, and dropping them cuts variance</li>
+    <li data-key="d">the policy gradient theorem forbids using any earlier rewards here</li>
+  </ol>
+  <div class="solution"><p>The action can't influence the past, so past rewards times the score average to zero (\(\sum_a\pi\nabla\ln\pi=0\)). Removing them keeps the mean and lowers variance (9 → 6 on the fork).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Use the PG theorem on the fork at p = 0.75 (γ = 1). Give \(q^\pi(\text{Start},\text{up})\), \(q^\pi(\text{Start},\text{down})\), and the full gradient \(\nabla J\).</p></div>
+  <div class="answers">
+    <label>q(Start, up) = <input data-answer="5.5"></label>
+    <label>q(Start, down) = <input data-answer="3.5"></label>
+    <label>∇J = <input data-answer="0.75"></label>
+  </div>
+  <div class="solution">
+    <p>\(v(\text{High})=0.75(4)+0.25(2)=3.5\); \(v(\text{Low})=0.75(2)+0=1.5\). \(q(\text{Start,up})=2+3.5=5.5\), \(q(\text{Start,down})=2+1.5=3.5\).</p>
+    <p>Per state, \(\sum_a\pi q\,\text{score}\): Start \(0.75(5.5)(0.25)+0.25(3.5)(-0.75)=1.03125-0.65625=0.375\); High \(0.75(4)(0.25)+0.25(2)(-0.75)=0.375\); Low \(0.75(2)(0.25)+0=0.375\).</p>
+    <p>Weight by visits: Start 1, High 0.75, Low 0.25 → \(0.375(1+0.75+0.25)=0.75\). Matches \(4p(1-p)=0.75\) ✓.</p>
+  </div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Compared with the one-step result, the PG theorem replaces the immediate reward with:</p></div>
+  <ol class="opts">
+    <li data-key="a">the policy's long-term action value \(q^\pi(S_t,A_t)\)</li>
+    <li data-key="b">the optimal policy's action value \(q^*(S_t,A_t)\)</li>
+    <li data-key="c">the next state's estimated value \(\hat v(S_{t+1})\)</li>
+    <li data-key="d">the greedy action's advantage value only</li>
+  </ol>
+  <div class="solution"><p>Slide 35: \(\gamma^tq^\pi(S_t,A_t)\nabla\ln\pi\) — the current policy's own action values, not \(q^*\). (The advantage version comes in lesson 19.)</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>θ = 0, γ = 1, α = 0.1. Episode: Start, up, High, up, end. Per-episode REINFORCE: \(\hat g\) and the new θ?</p></div>
+  <div class="answers">
+    <label>\(\hat g\) = <input data-answer="5"></label>
+    <label>new θ = <input data-answer="0.5"></label>
+  </div>
+  <div class="solution"><p>\(G_0=6\), \(G_1=4\), scores +½, +½. \(\hat g=3+2=5\). θ = 0.5. This is the “5” in the list 5, 1, −1, −1.</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Same episode (up, up), θ = 0, but γ = ½. Give the per-episode \(\hat g\) with the outer \(\gamma^t\), and without it.</p></div>
+  <div class="answers">
+    <label>with \(\gamma^t\) = <input data-answer="3"></label>
+    <label>without = <input data-answer="4"></label>
+  </div>
+  <div class="solution"><p>\(G_1=4\); \(G_0=2+\tfrac12(4)=4\). With: \(\gamma^0(4)(\tfrac12)+\gamma^1(4)(\tfrac12)=2+1=3\). Without: \(2+2=4\). (Averaged over all four episodes these give the slide's 0.50 and 0.75.)</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Slide 39's per-episode REINFORCE variant:</p></div>
+  <ol class="opts">
+    <li data-key="a">updates θ after every step using a one-step TD error</li>
+    <li data-key="b">uses only the first action's score with the full return</li>
+    <li data-key="c">re-samples the whole episode until its total return becomes positive</li>
+    <li data-key="d">holds θ fixed, sums the weighted scores, then updates once</li>
+  </ol>
+  <div class="solution"><p>Keep θ fixed for the episode, sum \(\gamma^tG_t\nabla\ln\pi\) over steps, update once; optionally average several episodes first, which lowers variance.</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In slide 41 one episode moves θ from 0 to −0.1 though the true gradient is +1. What does this show?</p></div>
+  <ol class="opts">
+    <li data-key="a">REINFORCE is biased, so its updates point the wrong way</li>
+    <li data-key="b">one episode is a noisy, unbiased sample of the gradient</li>
+    <li data-key="c">the score was computed with a wrong sign at first</li>
+    <li data-key="d">γ = 1 makes policy gradients undefined in episodic tasks</li>
+  </ol>
+  <div class="solution"><p>The four equally likely episodes give 5, 1, −1, −1: mean 1 (unbiased), but a single draw can be −1 (high variance).</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Derive \(\nabla J(\boldsymbol\theta)=\mathbb E_{\pi_\theta}\big[G_0\sum_t\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\big]\) from \(J=\sum_\tau\Pr\{\tau\mid\boldsymbol\theta\}G_0(\tau)\). State each step.</p></div>
+  <div class="solution">
+    <ol>
+      <li>\(G_0(\tau)\) has no θ: \(\nabla J=\sum_\tau\nabla\Pr\{\tau\mid\boldsymbol\theta\}\,G_0(\tau)\).</li>
+      <li>Likelihood ratio: \(\nabla\Pr=\Pr\,\nabla\ln\Pr\), so \(\nabla J=\sum_\tau\Pr\{\tau\mid\boldsymbol\theta\}\nabla\ln\Pr\{\tau\mid\boldsymbol\theta\}G_0=\mathbb E[\nabla\ln\Pr\{\tau\}\,G_0]\).</li>
+      <li>\(\ln\Pr\{\tau\}=\ln\Pr\{s_0\}+\sum_t\ln\pi(a_t\mid s_t,\boldsymbol\theta)+\sum_t\ln\mathcal M(\cdot)\).</li>
+      <li>Only the middle sum depends on θ: \(\nabla\ln\Pr\{\tau\}=\sum_t\nabla\ln\pi(a_t\mid s_t,\boldsymbol\theta)\). Substitute.</li>
+    </ol>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Where does the outer \(\gamma^t\) in \(\sum_t\gamma^tG_t\nabla\ln\pi\) come from?</p></div>
+  <ol class="opts">
+    <li data-key="a">it is an arbitrary choice making later updates smaller</li>
+    <li data-key="b">it compensates for dropping the baseline from the estimator</li>
+    <li data-key="c">splitting \(G_0\) into past rewards plus \(\gamma^tG_t\) leaves it</li>
+    <li data-key="d">it converts the episodic objective into the average reward</li>
+  </ol>
+  <div class="solution"><p>\(G_0=\sum_{k&lt;t}\gamma^kR_{k+1}+\gamma^tG_t\). The past part drops out (zero mean), the \(\gamma^t\) on the reward-to-go stays (slide 33). It reflects the start-state discounted objective; code often drops it (slide 42).</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>(a) The puck controller outputs four softmax probabilities over thrust directions. How would you change the output for a freely adjustable horizontal and vertical force? (b) How would you measure how noisy your gradient estimator is?</p></div>
+  <div class="solution">
+    <p><strong>(a)</strong> Output a mean force for each axis (a 2-D mean), and sample a two-component force from a Gaussian around it (slide 44). The score is then the Gaussian score per component.</p>
+    <p><strong>(b)</strong> Fix the policy, collect many episodes, compute the estimate from each, and look at their spread (variance), as in the 9-vs-6 table (slide 45).</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0017-policy-parametrization-score.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0019-baselines-advantage-critic.html">Next: Baselines, advantage &amp; critics →</a>
+</nav>
+
+</main>
+</body>
+</html>

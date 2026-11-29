@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L14 · The Deadly Triad</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0014">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 14 of 19</p>
+  <h1>Does it converge? TD fixed points &amp; the deadly triad</h1>
+  <p class="meta">≈ 12 min read · 14 questions · Slides 6 (Function Approximation), slides 22–42</p>
+  <nav class="lesson-nav">
+    <a href="0013-linear-value-approximation.html">← Prev: Linear value approximation</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0015-dqn-replay-target-network.html">Next: DQN →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p>Mostly conceptual points. Spring 21 MT2 Q1f (6 pts): advantages and disadvantages of tabular vs function approximation (“the policy improvement theorem holds” vs “no generalization”). Spring 23 MT2 T/F: “function approximation cannot be used with model-based methods” (False). The convergence tables and “deadly triad” are the vocabulary for why DQN needs replay and target networks (lesson 15), and the open-ended questions reward naming the risk.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>The question</h3>
+<p>If \(v^\pi\) can be represented exactly, is semi-gradient TD guaranteed to learn it (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=22">slide 22</a>)? Look at the update \(\mathbf w\leftarrow\mathbf w+\alpha[R_{t+1}+\gamma\hat v(S_{t+1},\mathbf w)-\hat v(S_t,\mathbf w)]\nabla\hat v(S_t,\mathbf w)\). Two things can go wrong (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=23">slide 24</a>): features may not distinguish states, and changing w changes the current prediction <em>and future targets</em>. We must tell apart “converges, but to the wrong values” from “diverges”.</p>
+
+<h3>Converging to the wrong place: the TD fixed point</h3>
+<p>Lesson 13's grid, always right, γ = 0.5, features (1, steps to goal), on-policy weighting (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=24">slide 25</a>):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>State</th><th class="num">μ(s)</th><th class="num">True \(v^\pi\)</th><th class="num">Best fit for VE</th><th class="num">TD fixed point</th></tr></thead>
+  <tbody>
+    <tr><td>(1,1)</td><td class="num">9/82</td><td class="num">0.05091</td><td class="num">0.05091</td><td class="num">0.02099</td></tr>
+    <tr><td>(2,1)</td><td class="num">36/41</td><td class="num">0.11636</td><td class="num">0.12623</td><td class="num">0.13319</td></tr>
+    <tr><td>(1,2)</td><td class="num">1/82</td><td class="num">0.83636</td><td class="num">0.12623</td><td class="num">0.13319</td></tr>
+    <tr><td>Weighted squared error</td><td></td><td></td><td class="num"><strong>0.00624</strong></td><td class="num"><strong>0.00638</strong></td></tr>
+  </tbody>
+</table></div>
+<p><strong>Best fit:</strong> the predictions with the smallest VE these features allow. <strong>TD fixed point:</strong> the weights where the <em>expected</em> TD update is zero. <strong>Linear on-policy TD settles at a stable point that is not the minimum of VE.</strong> Why? A Bellman backup and a best fit are different operations; TD repeatedly backs up and then (implicitly) fits, and the fixed point of “backup-then-fit” differs from “fit the true values” (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=25">slides 26–27</a>). The fit depends on the function family <em>and</em> the state weighting, so the tabular guarantee doesn't automatically survive.</p>
+
+<h3>Diverging: a single update raises its own target</h3>
+<p>Two states with \(\hat v(L,w)=w\), \(\hat v(R,w)=2w\); all rewards 0, γ = 0.9, α = 0.1, w = 10 (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=27">slide 28</a>). For L → R: \(U=0.9(20)=18\), δ = 8, \(w\leftarrow10+0.1(8)(1)=10.8\). Predictions go from (10, 20) to (10.8, 21.6): <strong>the update raised the target state's prediction too</strong>. Chasing a target that moves away is the seed of divergence.</p>
+
+<h3>The full experiment</h3>
+<p>(<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=28">slide 29</a>) Actions “go L” and “go R” deterministically reach their named state from either state. Continuing task, zero rewards, γ = 0.9, so \(v^\pi(L)=v^\pi(R)=0\), <strong>exactly representable by w = 0</strong>. The target π always goes R; the behaviour b picks each action with probability ½, so its state frequencies are (½, ½), while the target's are (0, 1). Keep only target-action transitions (L→R, R→R) but balance the source states as b would:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Transition</th><th class="num">Current</th><th class="num">Next</th><th class="num">Target</th><th class="num">δ</th><th class="num">Gradient</th><th class="num">δ × grad</th></tr></thead>
+  <tbody>
+    <tr><td>L→R</td><td class="num">10</td><td class="num">20</td><td class="num">18</td><td class="num">8</td><td class="num">1</td><td class="num">8</td></tr>
+    <tr><td>R→R</td><td class="num">20</td><td class="num">20</td><td class="num">18</td><td class="num">−2</td><td class="num">2</td><td class="num">−4</td></tr>
+  </tbody>
+  <caption>Mean contribution (8 − 4)/2 = 2 → w = 10 + 0.1(2) = 10.2; repeating gives 10.404 (slide 30).</caption>
+</table></div>
+<p>In general the mean contribution is \(\tfrac12[(1.8w-w)\cdot1+(1.8w-2w)\cdot2]=0.2w\), so \(w\leftarrow1.02w\) (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=30">slide 31</a>). 10 → 10.2 → 10.404 → …, growing forever while the true values stay 0. <strong>A smaller positive step size slows the growth; it does not change its direction.</strong></p>
+
+<h3>The deadly triad</h3>
+<p>(<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=31">slide 32</a>) Three ingredients are all present:</p>
+<ol>
+  <li><strong>Function approximation:</strong> one weight couples L and R.</li>
+  <li><strong>Bootstrapping:</strong> predictions appear in the target.</li>
+  <li><strong>Off-policy state weighting:</strong> balanced source-state updates differ from the target policy's visits.</li>
+</ol>
+<p>Remove one, keep the task (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=32">slide 33</a>): with target-policy state frequencies (only R→R), the contribution is \((1.8w-2w)\cdot2=-0.4w\), so \(w\leftarrow0.96w\) (10 → 9.6 → 9.216). Without bootstrapping (both targets = the true return 0), it is \(\tfrac12[(-w)\cdot1+(-2w)\cdot2]=-2.5w\), so \(w\leftarrow0.75w\) (10 → 7.5 → 5.625). Both shrink toward the right answer.</p>
+<p>Two separate off-policy questions (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=33">slide 34</a>): <em>whose continuation is in the target?</em> and <em>whose state frequencies drive the updates?</em> Here the target already used the target policy's continuation (only go-R transitions), yet the state weighting was the behaviour's. Matching one doesn't fix the other.</p>
+<p><strong>Baird's counterexample</strong> (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=34">slide 35</a>; S&amp;B §11.2, Fig. 11.1) makes the same point with seven states, R = 0, γ = 0.99, linear features and <em>exact expected</em> updates (semi-gradient DP too): the weights grow without bound. Possible failure is not inevitable failure, though (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=35">slide 37</a>): counterexamples show missing guarantees, not that every approximate learner fails.</p>
+
+<h3>The convergence tables</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Prediction (fixed π)</th><th>Tabular</th><th>Linear</th><th>Nonlinear</th></tr></thead>
+  <tbody>
+    <tr><td>Gradient MC</td><td>✓ \(v^\pi\)</td><td>✓ best fit (min VE)</td><td>stationary points of VE</td></tr>
+    <tr><td>Semi-gradient TD, on-policy</td><td>✓ \(v^\pi\)</td><td>✓ TD fixed point</td><td>✗</td></tr>
+    <tr><td>Semi-gradient TD, other weighting</td><td>✓ \(v^\pi\)</td><td>✗</td><td>✗</td></tr>
+  </tbody>
+</table></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Control</th><th>Tabular</th><th>Linear</th><th>Nonlinear</th></tr></thead>
+  <tbody>
+    <tr><td>MC control</td><td>✓</td><td>(✓)</td><td>✗</td></tr>
+    <tr><td>Semi-gradient Sarsa</td><td>✓</td><td>(✓)</td><td>✗</td></tr>
+    <tr><td>Q-learning</td><td>✓</td><td>✗</td><td>✗</td></tr>
+  </tbody>
+  <caption>✓ converges · (✓) can oscillate as the policy changes · ✗ can diverge (slides 38–39).</caption>
+</table></div>
+<p>“With approximation, improving the policy no longer guarantees better values everywhere.” Q-learning with any approximation already has all three triad ingredients, which is exactly the cell DQN (lesson 15) tries to tame.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+<div class="formula">
+  <span class="label">TD fixed point (linear, expected update = 0)</span>
+  \[\mathbb E_{\mu}\Big[\big(R_{t+1}+\gamma\mathbf w^\top\mathbf x(S_{t+1})-\mathbf w^\top\mathbf x(S_t)\big)\mathbf x(S_t)\Big]=\mathbf 0\]
+  <p class="note">The best fit instead minimises \(\sum_s\mu(s)[v^\pi(s)-\mathbf w^\top\mathbf x(s)]^2\). <a href="../reference/formula-sheet-mt2.html#convergence-fa">Formula sheet →</a></p>
+</div>
+<div class="formula">
+  <span class="label">Two-state experiment, balanced (γ, α general)</span>
+  \[\Delta w=\alpha\cdot\tfrac12\big[(2\gamma w-w)\cdot1+(2\gamma w-2w)\cdot2\big]=\alpha\,\frac{6\gamma-5}{2}\,w\]
+  <p class="note">γ = 0.9, α = 0.1: \(w\leftarrow1.02w\). Grows whenever \(\gamma&gt;5/6\).</p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: diagnose three experiments (slide 40)</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Case</th><th>Construction</th><th>Weights</th><th>Value error</th><th>Diagnosis</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Grid, one-hot features, on-policy expected TD</td><td>fixed point = (0.05091, 0.11636, 0.83636)</td><td>VE = 0</td><td>Sufficient and stable</td></tr>
+    <tr><td>2</td><td>Same, features (1, steps to goal)</td><td>fixed point (0.24540, −0.11221)</td><td>VE = 0.00638; best possible 0.00624</td><td>Representation error floor + small TD-vs-best-fit gap</td></tr>
+    <tr><td>3</td><td>Two-state, \(\hat v=(w,2w)\), balanced updates</td><td>10 → 10.2 → 10.404</td><td>250 → 260.1 → 270.608</td><td>Unstable, although w = 0 is exact</td></tr>
+  </tbody>
+</table></div>
+<p>Check case 2: \(0.24540+2(-0.11221)=0.02098\) at (1,1) and \(0.24540-0.11221=0.13319\) at the aliased pair, matching the table above. Case 3's error is \(\tfrac12(w^2+(2w)^2)=2.5w^2\): at w = 10 that's 250.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe</h2>
+<ol>
+  <li>“Will it converge?” → look up the cell: method × representation × on/off-policy.</li>
+  <li>Name the triad ingredients present. If all three: divergence possible.</li>
+  <li>For a toy linear example: write each transition's δ × gradient as a multiple of w, average with the stated weighting, and read off \(w\leftarrow(1+\alpha c)w\). \(c&gt;0\) grows.</li>
+  <li>Separate “can it represent the answer?” from “do the updates find it?”.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Representable ≠ learnable.</strong> In the two-state task w = 0 is exact and the updates still diverge.</li>
+  <li><strong>TD fixed point ≠ min-VE point</strong>, even on-policy and linear.</li>
+  <li><strong>Smaller α slows divergence; it doesn't reverse it.</strong> The growth factor is \(1+\alpha c\).</li>
+  <li><strong>Exact expected updates can still diverge</strong> (Baird; even semi-gradient DP). Noise isn't the cause.</li>
+  <li><strong>The triad needs all three.</strong> Tabular, or no bootstrapping, or on-policy weighting → this failure goes away.</li>
+  <li><strong>Off-policy has two parts</strong>: the continuation in the target and the state weighting.</li>
+  <li><strong>Gradient MC is the safe one</strong>: true gradient of VE, converges even nonlinearly (to a stationary point).</li>
+  <li><strong>(✓) in the control table</strong> means it can oscillate as the policy changes, not diverge.</li>
+  <li><strong>Q-learning + approximation is ✗</strong> even with linear features.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../6%20-%20Value%20Function%20Approximation.pdf#page=22">Slides 6, slides 22–42</a> (PDF pages 22–40). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=282">§11.2 Examples of off-policy divergence</a> (p. 260, the \(w,2w\) example and Baird) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=286">§11.3 The deadly triad</a> (p. 264); TD fixed point in <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=226">§9.4</a> (p. 204).</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for a new two-state example (different features or γ) and work out whether the balanced updates grow or shrink.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>The deadly triad is:</p></div>
+  <ol class="opts">
+    <li data-key="a">exploration, large step sizes and sparse rewards</li>
+    <li data-key="b">replay buffers, target networks and deep networks</li>
+    <li data-key="c">function approximation, bootstrapping and off-policy state weighting</li>
+    <li data-key="d">model-based planning, discounting and long continuing tasks</li>
+  </ol>
+  <div class="solution"><p>Slide 32. Together they can make even exact expected updates diverge.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>\(\hat v(L)=w\), \(\hat v(R)=2w\), rewards 0, γ = 0.9, α = 0.1, now w = 5. One L→R update. New w, and the new prediction at R?</p></div>
+  <div class="answers">
+    <label>w = <input data-answer="5.4"></label>
+    <label>\(\hat v(R)\) = <input data-answer="10.8"></label>
+  </div>
+  <div class="solution"><p>U = 0.9(10) = 9, δ = 9 − 5 = 4, gradient 1: w = 5 + 0.4 = 5.4. \(\hat v(R)=10.8\): the target state rose too.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same balanced experiment (one L→R and one R→R per update, averaged, γ = 0.9) but α = 0.2, starting from w = 10. Give w after one and after two updates.</p></div>
+  <div class="answers">
+    <label>after 1 = <input data-answer="10.4"></label>
+    <label>after 2 = <input data-answer="10.816"></label>
+  </div>
+  <div class="solution"><p>Mean contribution = 0.2w, so \(w\leftarrow(1+0.2\cdot0.2)w=1.04w\): 10.4, then 10.816. A bigger α grows faster; any positive α grows.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Redo the balanced two-state update symbolically with γ = 0.8, α = 0.1. What is the factor \(c\) in \(w\leftarrow c\,w\)? Above which γ do the balanced updates grow?</p></div>
+  <div class="answers">
+    <label>factor at γ = 0.8 = <input data-answer="0.99"></label>
+    <label>threshold γ = <input data-answer="5/6"></label>
+  </div>
+  <div class="solution"><p>L→R: \((2\gamma w-w)\cdot1\). R→R: \((2\gamma w-2w)\cdot2\). Mean: \(\tfrac12(6\gamma-5)w\). At γ = 0.8: \(-0.1w\), so \(w\leftarrow(1-0.01)w=0.99w\): it shrinks. Growth needs \(6\gamma-5&gt;0\), i.e. \(\gamma&gt;5/6\approx0.833\). Bootstrapping must be strong enough for the target to outrun the prediction.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Which single change does <em>not</em> stop the growth in the two-state experiment (γ = 0.9)?</p></div>
+  <ol class="opts">
+    <li data-key="a">using a much smaller positive step size α</li>
+    <li data-key="b">updating with the target policy's own state frequencies</li>
+    <li data-key="c">replacing both bootstrapped targets by the true returns</li>
+    <li data-key="d">giving L and R separate, tabular weights instead</li>
+  </ol>
+  <div class="solution"><p>Smaller α only slows it: \(w\leftarrow(1+0.2\alpha)w\) still grows (slide 31). (b) gives 0.96w, (c) 0.75w (slide 33), and (d) removes function approximation, so tabular TD converges.</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag def">Definition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Linear semi-gradient TD with on-policy state weighting converges to:</p></div>
+  <ol class="opts">
+    <li data-key="a">the weights that minimise VE under the on-policy weighting</li>
+    <li data-key="b">the true values, whenever the features are linearly independent</li>
+    <li data-key="c">nothing in general, because semi-gradient TD always diverges eventually</li>
+    <li data-key="d">the TD fixed point, where expected updates are zero</li>
+  </ol>
+  <div class="solution"><p>Slide 38. The TD fixed point generally differs from the min-VE weights (a); in the grid, VE 0.00638 vs 0.00624. (a) is gradient MC's limit.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Using slide 25's table, compute the weighted squared error of the TD fixed point: \(\sum_s\mu(s)[v^\pi(s)-\hat v(s)]^2\) with μ = (9/82, 36/41, 1/82). Give 4 significant figures.</p></div>
+  <div class="answers"><label>VE = <input data-answer="0.006377" data-tol="0.00002"></label></div>
+  <div class="solution"><p>\(\tfrac{9}{82}(0.05091-0.02099)^2+\tfrac{36}{41}(0.11636-0.13319)^2+\tfrac{1}{82}(0.83636-0.13319)^2\)
+  \(=0.0000983+0.0002487+0.0060298\approx0.006377\) (slide: 0.00638). Nearly all of it comes from the rare state (1,2).</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>According to the control table, Q-learning with <em>linear</em> function approximation:</p></div>
+  <ol class="opts">
+    <li data-key="a">always converges, because linear models are convex problems</li>
+    <li data-key="b">can diverge, because it bootstraps and is off-policy</li>
+    <li data-key="c">only oscillates a little as the policy changes</li>
+    <li data-key="d">converges to the greedy policy's TD fixed point</li>
+  </ol>
+  <div class="solution"><p>Q-learning has ✗ in the linear and nonlinear columns (slide 39): approximation + bootstrapping + off-policy is the full triad. Sarsa and MC control get (✓): they can oscillate (c).</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Why does gradient MC converge in cases where semi-gradient TD may not?</p></div>
+  <ol class="opts">
+    <li data-key="a">its returns have lower variance than one-step TD targets</li>
+    <li data-key="b">it updates more often, so errors are corrected sooner</li>
+    <li data-key="c">its w-independent target makes it true SGD on VE</li>
+    <li data-key="d">it uses off-policy weighting, which removes all the bias</li>
+  </ol>
+  <div class="solution"><p>\(G_t\) doesn't depend on w, so the update is a genuine stochastic gradient of VE: no moving target, no bootstrapping (one triad ingredient removed). MC returns have <em>higher</em> variance (a), and MC updates only at episode end (b).</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag int">Intuition</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Slide 42: the true values are representable, the rewards are zero, and the updates use exact expectations. Is divergence ruled out? Justify with the slides' examples.</p></div>
+  <div class="solution"><p>No. In the two-state task the true values (0, 0) are represented by w = 0, rewards are 0, and the averaged update is the exact expected update under the balanced weighting, yet \(w\leftarrow1.02w\) grows forever. Baird's counterexample shows the same with exact expected (even DP-style) sweeps. The cause is the triad: shared weights + bootstrapped targets that move with w + an off-policy state weighting. Representability answers “can it express the answer?”, not “do the updates approach it?”.</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 34 asks two off-policy questions: whose continuation is in the target, and whose state frequencies determine the updates? Answer both for the balanced two-state experiment.</p></div>
+  <div class="solution"><p><strong>Continuation:</strong> the target policy's. Only go-R transitions were kept, so every target follows π. <strong>State frequencies:</strong> the behaviour policy's, (½, ½), while π visits R only. The mismatch in the second is enough to diverge, so matching the continuation alone doesn't fix off-policy learning.</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag def">Definition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In the control table, “(✓)” for linear semi-gradient Sarsa means:</p></div>
+  <ol class="opts">
+    <li data-key="a">it may oscillate as the policy changes, rather than settle</li>
+    <li data-key="b">it converges only when every feature is a one-hot indicator</li>
+    <li data-key="c">it converges to the optimal action values with high probability</li>
+    <li data-key="d">it diverges unless a target network is added to it</li>
+  </ol>
+  <div class="solution"><p>Slide 39: “(✓) can oscillate as the policy changes.” Improving the policy changes the data distribution and the targets, so the weights may chatter near a good region instead of converging.</p></div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A colleague's linear TD learner on the grid settles at stable weights with VE = 0.00638. They say “TD found the best possible fit.” Correct them in two sentences, saying what limits the error and what would remove the limit.</p></div>
+  <div class="solution"><p>The best fit these features allow has VE = 0.00624, so TD's fixed point is slightly worse (it isn't the min-VE point). Most of the error is a representation floor: (2,1) and (1,2) share features, so their predictions are tied. Adding a feature that separates them (e.g. a top-row indicator) removes it (slide 40, case 1 vs 2).</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p><strong>Spring 21 MT2 Q1f (6 pts).</strong> Give one advantage and one disadvantage of tabular methods compared to function approximation.</p></div>
+  <div class="solution">
+    <p><strong>Advantages of tabular:</strong> convergence guarantees (the policy improvement theorem and tabular convergence results hold; no deadly triad); no feature design; every state can be represented exactly.</p>
+    <p><strong>Disadvantages:</strong> memory and time scale with |𝒮||𝒜|; no generalization, so every state must be visited many times; impossible for continuous states.</p>
+    <p>One of each, clearly justified, was enough for full marks.</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0013-linear-value-approximation.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0015-dqn-replay-target-network.html">Next: DQN →</a>
+</nav>
+
+</main>
+</body>
+</html>

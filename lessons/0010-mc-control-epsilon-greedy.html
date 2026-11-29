@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L10 · MC Control &amp; ε-greedy</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0010">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 10 of 19</p>
+  <h1>From prediction to control: Q-values, ε-greedy &amp; MC control</h1>
+  <p class="meta">≈ 12 min read · 14 questions · Slides 5 (Model-Free Control), slides 2–13</p>
+  <nav class="lesson-nav">
+    <a href="0009-bonus-sarsa-q-learning.html">← Prev: SARSA &amp; Q-learning (MT1 bonus)</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0011-sarsa-qlearning-expected-sarsa.html">Next: SARSA, Q-learning, Expected SARSA →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source. Hover an icon for the exact source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p>No past MT2 asked for a full MC-control run, but its pieces show up everywhere. <strong>ε-greedy probabilities</strong> are needed in every SARSA / Expected SARSA question. <strong>“Which method can learn the optimal policy from data of a random policy?”</strong> (Spring 21 MT2 Q1e) needs the on-policy idea set up here. <strong>“Not MC, because the task is continuing”</strong> earned 2 points in Spring 25 MT2 Q3a. This lesson is the vocabulary for lessons 11–12.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>What changes when we want better behaviour?</h3>
+<p>In deck 4 we <em>evaluated</em> a fixed policy from experience: that is the evaluation half of generalized policy iteration (GPI), with improvement switched off. <strong>Control</strong> switches improvement back on: experience is used to change the policy too (<a href="../5%20-%20Model-Free%20Control.pdf#page=2">slide 2</a>). Why model-free? Because often samples are available (even if costly) while the model is unknown, or known but too expensive to use, e.g. too high-dimensional (<a href="../5%20-%20Model-Free%20Control.pdf#page=3">slide 3</a>).</p>
+
+<h3>Why learn Q instead of V?</h3>
+<p>Greedy improvement from state values needs a one-step look-ahead through the model:</p>
+\[\pi'(s)=\arg\max_{a}\Big[\mathcal R(s,a)+\gamma\sum_{s'\in\mathcal S^+}\mathcal T(s,a,s')\,v^\pi(s')\Big].\]
+<p>Without \(\mathcal T\) and \(\mathcal R\) we can't evaluate the bracket. With action values the bracket is already stored: \(\pi'(s)=\arg\max_a Q(s,a)\). So model-free control learns \(Q(s,a)\), an estimate of \(q^\pi(s,a)\): “take \(a\) now, then follow \(\pi\)”. The price: we now need evidence about <em>actions</em>, not just states (<a href="../5%20-%20Model-Free%20Control.pdf#page=5">slide 6</a>).</p>
+
+<h3>Evaluation and improvement interleave</h3>
+<p>Collect experience with \(\pi\) → update Q from returns (evaluation) → change \(\pi\) using Q (improvement) → collect more. We don't need to finish evaluation before improving: that is GPI again, like value iteration in deck 3. But <strong>one noisy update is not a guarantee of improvement</strong> (<a href="../5%20-%20Model-Free%20Control.pdf#page=6">slide 7</a>). The policy improvement theorem is about the <em>true</em> \(q^\pi\), and a few sampled returns are not \(q^\pi\).</p>
+
+<h3>The exploration problem</h3>
+<p>Suppose at (2,1) only <em>right</em> has been tried and \(Q=0.12\), while up, down, left still have their initial 0. A purely greedy learner picks right forever, so the other entries never change. Yet with the model (deck 2) we know \(q^\pi((2,1),\text{up})\approx0.800\) versus \(q^\pi((2,1),\text{right})\approx0.116\) (<a href="../5%20-%20Model-Free%20Control.pdf#page=8">slide 9</a>). <strong>An untried action's initial estimate is not evidence that it is poor.</strong></p>
+<p>Two ways to get action coverage (<a href="../5%20-%20Model-Free%20Control.pdf#page=9">slide 10</a>): start episodes at different state–action pairs, if the system allows it (the book calls these <em>exploring starts</em> <span class="src" title="Sutton &amp; Barto §5.3, p. 97">📖</span>), or keep a chance of trying other actions while acting. The second is what everyone uses.</p>
+
+<h3>ε-greedy</h3>
+<p>With probability \(1-\varepsilon\) choose a maximizing action (break ties uniformly at random); with probability \(\varepsilon\) choose uniformly from <strong>all</strong> actions, the greedy one included (<a href="../5%20-%20Model-Free%20Control.pdf#page=10">slide 11</a>). That is why the greedy action ends up with \(1-\varepsilon+\varepsilon/|\mathcal A(s)|\). \(\varepsilon=1\) is uniform random (maximal exploration), \(\varepsilon=0\) is pure greedy (the lock-in above). In practice: start exploratory and decay ε slowly so every pair keeps getting data.</p>
+
+<h3>On-policy first-visit MC control</h3>
+<p>The algorithm on <a href="../5%20-%20Model-Free%20Control.pdf#page=11">slide 12</a>:</p>
+<ol>
+  <li>Initialize Q and an ε-greedy policy (ε = 0.1).</li>
+  <li>Generate a complete episode with this policy <strong>held fixed</strong>.</li>
+  <li>For each pair's <strong>first visit</strong>, add its return to that pair's samples and set Q to their average.</li>
+  <li>Make the next episode's policy ε-greedy with respect to the updated Q. Repeat.</li>
+</ol>
+<p>It is <em>on-policy</em>: the policy being evaluated is the one generating the data, exploration included. With exact \(q^\pi\), ε-greedy improvement is never worse than the ε-soft policy being evaluated. So with ε fixed, the loop heads to the <strong>best ε-soft policy</strong>: the best among policies that keep exploring at rate ε, <em>not</em> \(\pi^*\). (“ε-soft” means every action has probability at least \(\varepsilon/|\mathcal A(s)|\) <span class="src" title="Definition from Sutton &amp; Barto §5.4, p. 100">📖</span>.) If ε is decayed slowly, with every pair still tried infinitely often, it converges to \(q^*\) and \(\pi^*\). Lesson 12 names this condition: GLIE.</p>
+
+<h3>Why wait for the episode to end?</h3>
+<p>MC needs a completed return. Take the deterministic always-left policy with ε = 0: from (1,1) the agent bumps around the left column and <strong>never reaches the goal</strong>, so MC never gets a return and never updates (<a href="../5%20-%20Model-Free%20Control.pdf#page=12">slide 13</a>). With fixed ε &gt; 0 this grid does terminate with probability 1, but MC still waits. TD can update during the episode. That is the motivation for SARSA in the next lesson.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Greedy improvement: model vs no model</span>
+  \[\pi'(s)=\arg\max_a\Big[\mathcal R(s,a)+\gamma\sum_{s'}\mathcal T(s,a,s')v^\pi(s')\Big]\]
+  \[\pi'(s)=\arg\max_aQ(s,a)\]
+</div>
+
+<div class="formula">
+  <span class="label">ε-greedy (unique maximiser)</span>
+  \[\pi(a\mid s)=\begin{cases}1-\varepsilon+\dfrac{\varepsilon}{|\mathcal A(s)|} & a=\arg\max_{a'}Q(s,a')\\[6pt]\dfrac{\varepsilon}{|\mathcal A(s)|} & \text{otherwise}\end{cases}\]
+  <p class="note">With \(m\) tied maximisers, each gets \(\frac{1-\varepsilon}{m}+\frac{\varepsilon}{|\mathcal A|}\). <a href="../reference/formula-sheet-mt2.html#eps-greedy">Formula sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">MC control evaluation step (first visit of the pair)</span>
+  \[Q(s,a)=\frac{1}{N(s,a)}\sum_{i=1}^{N(s,a)}G^{(i)}\quad\Longleftrightarrow\quad Q\leftarrow Q+\frac{1}{N}\big(G-Q\big)\]
+  <p class="note">\(G_t=R_{t+1}+\gamma G_{t+1}\): compute returns backwards from the end, as in <a href="0006-monte-carlo-prediction.html">lesson 6</a>.</p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: one MC control cycle (slide 8)</h2>
+
+<figure class="world" role="img" aria-label="Two by two grid. Top row: (1,2) and the goal (2,2). Bottom row: (1,1), the start, and (2,1).">
+  <div class="track"><div class="cells grid" style="--cols:2">
+    <div class="cell"><span class="n">(1,2)</span></div>
+    <div class="cell goal"><span class="n">goal</span><span class="v">+1</span></div>
+    <div class="cell start"><span class="n">(1,1)</span><span class="v">start</span></div>
+    <div class="cell"><span class="n">(2,1)</span></div>
+  </div></div>
+  <figcaption>The deck-2 grid: intended move w.p. 0.8, each perpendicular slip 0.1, blocked moves stay put. Entering the goal pays +1; every other transition −0.04. γ = 0.5. The learner does not know any of this.</figcaption>
+</figure>
+
+<p>New Q table, all zero. The collecting policy is held fixed during the episode. The agent takes <em>right</em> each time and the slips produce (1,1) → (1,1) → (1,2) → goal (<a href="../5%20-%20Model-Free%20Control.pdf#page=7">slide 8</a>).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>t</th><th>Pair</th><th class="num">\(R_{t+1}\)</th><th>Return (backwards)</th><th>First visit?</th></tr></thead>
+  <tbody>
+    <tr><td>2</td><td>((1,2), right)</td><td class="num">+1</td><td>\(G_2=1\)</td><td>yes</td></tr>
+    <tr><td>1</td><td>((1,1), right)</td><td class="num">−0.04</td><td>\(G_1=-0.04+0.5(1)=0.46\)</td><td>no (seen at t = 0)</td></tr>
+    <tr><td>0</td><td>((1,1), right)</td><td class="num">−0.04</td><td>\(G_0=-0.04+0.5(0.46)=0.19\)</td><td>yes</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Evaluation:</strong> \(Q((1,1),\text{right})=0.19\), \(Q((1,2),\text{right})=1\). The repeated pair at t = 1 is skipped. All 14 other entries stay 0: no return enters them.</li>
+  <li><strong>Improvement</strong> (ε = 0.1, four actions): at (1,1) and (1,2), right is the unique max, so right gets \(0.9+0.025=0.925\) and each other action 0.025. At (2,1) all four are tied at 0, so the tie-break makes each action \(0.9/4+0.025=0.25\).</li>
+  <li><strong>Every-visit</strong> would instead average 0.19 and 0.46 for ((1,1), right), giving 0.325.</li>
+</ul>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe</h2>
+<ol>
+  <li>Write returns <strong>backwards</strong> from the terminal: \(G_t=R_{t+1}+\gamma G_{t+1}\). Check γ twice.</li>
+  <li>Mark the first visit of each <em>(state, action) pair</em>; only those returns count (unless told every-visit).</li>
+  <li>Average into the running mean for each pair, keeping counts \(N(s,a)\) across episodes.</li>
+  <li>Improvement: find each state's argmax, then write the ε-greedy probabilities, handling ties.</li>
+  <li>Say in one line: on-policy, fixed ε → best ε-soft policy; decaying ε (GLIE) → \(\pi^*\).</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Greedy from V needs the model; greedy from Q does not.</strong> That single fact is why control learns Q.</li>
+  <li><strong>The random branch includes the greedy action.</strong> Four actions, ε = 0.1 → 0.925, not 0.9.</li>
+  <li><strong>Ties split the \(1-\varepsilon\).</strong> An all-zero row is uniform: 0.25 each with four actions.</li>
+  <li><strong>An untried action's 0 is not evidence.</strong> Up at (2,1) is really worth ≈ 0.800, more than right's ≈ 0.116.</li>
+  <li><strong>First visit of the <em>pair</em>.</strong> ((1,1), right) twice in an episode → only the first return counts.</li>
+  <li><strong>Unvisited entries keep their old value.</strong> Don't copy a return into pairs that weren't visited.</li>
+  <li><strong>The policy is held fixed during an MC episode</strong>; Q and π change between episodes.</li>
+  <li><strong>Best ε-soft ≠ π*.</strong> Fixed ε converges to the best policy that still explores at rate ε.</li>
+  <li><strong>One noisy update is not a guaranteed improvement.</strong> The improvement guarantee is for exact \(q^\pi\).</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../5%20-%20Model-Free%20Control.pdf#page=2">Slides 5, slides 2–13</a> (PDF pages 2–12). Then Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=119">§5.3 Monte Carlo Control</a> (p. 97) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=122">§5.4 MC Control without Exploring Starts</a> (p. 100, the ε-soft proof). Second explanation: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lecture 5</a> <span class="src" title="David Silver, UCL RL course, Lecture 5: Model-Free Control">🌐</span>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for a fresh episode on the 2×2 grid. Fill in the first-visit Q table and the next ε-greedy policy, and have Claude check each line.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions (e.g. 3/7).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Why does model-free control learn \(Q(s,a)\) rather than \(V(s)\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">Q tables are smaller than V tables in most problems</li>
+    <li data-key="b">Q estimates have lower variance than V estimates from returns</li>
+    <li data-key="c">acting greedily from Q needs no transition or reward model</li>
+    <li data-key="d">V cannot be estimated from sampled episodes without a model</li>
+  </ol>
+  <div class="solution"><p>Greedy from V needs \(\mathcal R(s,a)+\gamma\sum\mathcal T V\), i.e. the model. Greedy from Q is just \(\arg\max_aQ(s,a)\). (a) is backwards: Q has \(|\mathcal S||\mathcal A|\) entries. (d) is false: lesson 6 estimated V from episodes. (b) is not the reason.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Five actions, a unique greedy action, ε = 0.2. Give the probability of the greedy action and of each other action.</p></div>
+  <div class="answers">
+    <label>greedy = <input data-answer="0.84"></label>
+    <label>each other = <input data-answer="0.04"></label>
+  </div>
+  <div class="solution"><p>Random branch: \(0.2/5=0.04\) per action. Greedy: \(0.8+0.04=0.84\). Check: \(0.84+4(0.04)=1\) ✓.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Four actions, ε = 0.1, and the Q row is (0.7, 0.7, 0.2, −0.1): two actions are tied for the max. Ties are broken uniformly. Probability of each tied action, and of each of the other two?</p></div>
+  <div class="answers">
+    <label>each tied max = <input data-answer="0.475"></label>
+    <label>each other = <input data-answer="0.025"></label>
+  </div>
+  <div class="solution"><p>The greedy branch (0.9) splits over the two maximisers: 0.45 each. The random branch adds \(0.1/4=0.025\) to every action. Tied: \(0.45+0.025=0.475\). Others: 0.025. Check: \(2(0.475)+2(0.025)=1\) ✓.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag int">Intuition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>At (2,1), only <em>right</em> has been tried (\(Q=0.12\)); up, down and left are still at 0. With ε = 0, what happens?</p></div>
+  <ol class="opts">
+    <li data-key="a">right is chosen forever, so the other estimates never change</li>
+    <li data-key="b">up is chosen next, because its true value is higher</li>
+    <li data-key="c">the agent picks uniformly until all four estimates are positive</li>
+    <li data-key="d">right is chosen until its estimate decays back to zero</li>
+  </ol>
+  <div class="solution"><p>Pure greedy locks in on right. The untried actions never generate returns, so their 0 never changes, even though up is really worth ≈ 0.800 (slide 9). The agent doesn't know true values (b), and nothing decays right's estimate (d).</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Slide 8's episode: ((1,1), right, −0.04) → ((1,1), right, −0.04) → ((1,2), right, +1) → goal, γ = 0.5, Q starts at 0. Give \(Q((1,1),\text{right})\) under first-visit and under every-visit MC.</p></div>
+  <div class="answers">
+    <label>first-visit = <input data-answer="0.19"></label>
+    <label>every-visit = <input data-answer="0.325"></label>
+  </div>
+  <div class="solution"><p>Backwards: \(G_2=1\), \(G_1=-0.04+0.5=0.46\), \(G_0=-0.04+0.5(0.46)=0.19\). First-visit keeps only \(G_0=0.19\). Every-visit averages \(G_0\) and \(G_1\): \((0.19+0.46)/2=0.325\).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Continue from the worked example (first-visit; after episode 1, \(Q((1,1),\text{right})=0.19\) and \(Q((1,2),\text{right})=1\), each from one return). Episode 2: ((1,1), right, −0.04) → ((2,1), up, +1) → goal. γ = 0.5. Give the new \(Q((1,1),\text{right})\) and \(Q((2,1),\text{up})\), and then the probability that the next ε-greedy policy (ε = 0.1) chooses up at (2,1).</p></div>
+  <div class="answers">
+    <label>\(Q((1,1),\text{right})\) = <input data-answer="0.325"></label>
+    <label>\(Q((2,1),\text{up})\) = <input data-answer="1"></label>
+    <label>\(\pi(\text{up}\mid(2,1))\) = <input data-answer="0.925"></label>
+  </div>
+  <div class="solution"><p>Returns: \(G_1=1\), \(G_0=-0.04+0.5(1)=0.46\). ((1,1), right) now has two first-visit returns, 0.19 and 0.46: mean 0.325 (or incrementally \(0.19+\tfrac12(0.46-0.19)\)). ((2,1), up) gets its first return: 1. At (2,1) up is now the unique max (others 0), so \(\pi(\text{up})=0.9+0.025=0.925\).</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag def">Definition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>On-policy MC control with ε fixed at 0.1 converges (in the exact-evaluation picture) to:</p></div>
+  <ol class="opts">
+    <li data-key="a">the optimal policy \(\pi^*\) and its action values \(q^*\)</li>
+    <li data-key="b">the uniform random policy and its action values exactly</li>
+    <li data-key="c">the greedy policy for the initial Q table only</li>
+    <li data-key="d">the best policy among those still exploring at ε</li>
+  </ol>
+  <div class="solution"><p>The best ε-soft policy and its values (slide 12). Its values include the cost of continuing exploration, so it is not \(\pi^*\) (a). To reach \(\pi^*\), decay ε slowly while still trying every pair infinitely often.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>On the 2×2 grid, a deterministic always-left policy with ε = 0 is used for MC control from (1,1). What goes wrong, and what kind of method would avoid the problem?</p></div>
+  <div class="solution"><p>Left from (1,1) and (1,2) mostly bumps into the wall, and slips move the agent only within the left column. It never reaches the goal, so <strong>the episode never ends</strong>. MC needs a complete return, so it never makes a single update and the policy never changes (slide 13). A <strong>TD</strong> method (SARSA) updates after every transition, so the bump costs (−0.04) lower Q(·, left) during the episode and the policy can change mid-episode. (With fixed ε &gt; 0 this grid terminates with probability 1, but MC still waits for the end.)</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Deck 4 (model-free prediction) held one half of generalized policy iteration fixed. Which half, and what does control add?</p></div>
+  <ol class="opts">
+    <li data-key="a">evaluation was fixed; control adds learning the transition model</li>
+    <li data-key="b">improvement was fixed; control also uses experience to improve</li>
+    <li data-key="c">exploration was fixed; control adds a decaying step size</li>
+    <li data-key="d">bootstrapping was fixed; control adds complete returns from episodes</li>
+  </ol>
+  <div class="solution"><p>Deck 4 evaluated a <em>fixed</em> policy, so improvement was switched off. Control turns improvement back on, still without a model (slide 2).</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>What do ε = 1 and ε = 0 give?</p></div>
+  <ol class="opts">
+    <li data-key="a">ε = 1 is greedy; ε = 0 is uniform random</li>
+    <li data-key="b">ε = 1 stops all learning; ε = 0 stops acting</li>
+    <li data-key="c">ε = 1 is uniform random; ε = 0 is greedy</li>
+    <li data-key="d">ε = 1 and ε = 0 give the same policy</li>
+  </ol>
+  <div class="solution"><p>ε is the probability of the random branch. ε = 1: always random → uniform, maximal exploration. ε = 0: never random → pure greedy, the lock-in of slide 9.</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A state has three actions with \(Q=(1.2,\ 0.4,\ -0.3)\). The policy is ε-greedy with ε = 0.3. Give \(\pi(a_1)\) and the expected next-action value \(\sum_a\pi(a)Q(a)\). (You'll reuse this for Expected SARSA in lesson 11.)</p></div>
+  <div class="answers">
+    <label>\(\pi(a_1)\) = <input data-answer="0.8"></label>
+    <label>\(\sum_a\pi(a)Q(a)\) = <input data-answer="0.97"></label>
+  </div>
+  <div class="solution"><p>Random share per action: \(0.3/3=0.1\). Greedy \(a_1\): \(0.7+0.1=0.8\); the others 0.1 each. Expectation: \(0.8(1.2)+0.1(0.4)+0.1(-0.3)=0.96+0.04-0.03=0.97\).</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>The slide says: ε-greedy improvement using the <em>true</em> \(q^\pi\) is no worse than the ε-soft policy being evaluated, but “sampled updates can be noisy; they do not inherit a per-update guarantee.” Explain the difference in two sentences.</p></div>
+  <div class="solution"><p>The guarantee is a theorem about the exact action values of the current policy. After a few episodes, Q is an average of a handful of noisy returns, so the argmax can point to an action that only <em>looked</em> good by luck, and the new policy can be worse. Only on average and in the limit (enough samples, every pair visited) does the sampled loop behave like the exact one.</p></div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>A warehouse robot learns to pick items. You can't place it in an arbitrary state and force a chosen first action, and each task (episode) is short and always ends. (a) Which way of getting action coverage from slide 10 is available? (b) Is on-policy MC control a reasonable choice? (c) What would make you prefer a TD method instead?</p></div>
+  <div class="solution">
+    <p><strong>(a)</strong> Not “start at different state–action pairs” (no control over starts). Use the other option: keep a chance of trying other actions while acting, e.g. ε-greedy with ε decayed slowly.</p>
+    <p><strong>(b)</strong> Yes: episodes are short and always terminate, so complete returns arrive quickly, and MC needs no model and is unbiased.</p>
+    <p><strong>(c)</strong> Long or never-ending episodes (continuing task), or policies that can get stuck: MC must wait for a return, while TD updates every step. (Spring 25 MT2 Q3a gave points for “not MC, because the process is continuing.”)</p>
+  </div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Which schedule lets on-policy MC control converge to \(q^*\) and \(\pi^*\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">decay ε slowly while every pair is still tried infinitely often</li>
+    <li data-key="b">keep ε fixed at 0.1 and run for many more episodes</li>
+    <li data-key="c">set ε to zero after the first episode to stop exploring</li>
+    <li data-key="d">raise ε steadily so that the late episodes explore much more</li>
+  </ol>
+  <div class="solution"><p>Slide 12: decay ε slowly, with every state–action pair still tried infinitely often. Lesson 12 calls this GLIE. Fixed ε (b) gives the best ε-soft policy. ε = 0 early (c) causes the lock-in. More exploration later (d) never becomes greedy.</p></div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0009-bonus-sarsa-q-learning.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0011-sarsa-qlearning-expected-sarsa.html">Next: SARSA, Q-learning, Expected SARSA →</a>
+</nav>
+
+</main>
+</body>
+</html>

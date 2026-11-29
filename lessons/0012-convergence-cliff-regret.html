@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L12 · Convergence, Cliff Walking &amp; Regret</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0012">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 12 of 19</p>
+  <h1>Convergence, cliff walking &amp; the price of learning</h1>
+  <p class="meta">≈ 12 min read · 14 questions · Slides 5 (Model-Free Control), slides 25–38</p>
+  <nav class="lesson-nav">
+    <a href="0011-sarsa-qlearning-expected-sarsa.html">← Prev: SARSA, Q-learning, Expected SARSA</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0013-linear-value-approximation.html">Next: Linear value approximation →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p>This is the “why” half of deck 5, and it feeds the open-ended questions. Spring 25 MT2 Q3 (30 pts) graded algorithm choices on things like “existing data → off-policy / offline”, “continuing → not MC” and safety. Spring 21 MT2 Q1e asked which method learns the optimal policy from a random policy. Cliff walking is the standard on-policy vs off-policy story, and “a fall is not terminal” is a classic trap in target computations.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>When do tabular methods converge?</h3>
+<p>Standard sufficient conditions (<a href="../5%20-%20Model-Free%20Control.pdf#page=24">slide 25</a>): <strong>every state–action pair keeps being updated</strong>, and each pair's own step sizes shrink, but not too fast:</p>
+\[\sum_k\alpha_k=\infty\]
+  \[\sum_k\alpha_k^2<\infty.\]
+<p>\(\alpha_k=1/k\) (the sample mean) satisfies both. A constant α fails the second, so with noisy targets the estimates keep fluctuating; exact convergence is not generally guaranteed.</p>
+<ul>
+  <li><strong>MC control and SARSA</strong> converge to \(q^*\) and \(\pi^*\) if exploration also fades slowly: greedy in the limit while every pair keeps receiving data. That is <strong>GLIE</strong>, Greedy in the Limit with Infinite Exploration. With a fixed ε, their on-policy targets include the cost of continuing exploration, so \(q^*\) is not their target.</li>
+  <li><strong>Q-learning</strong> converges to \(q^*\) without the behaviour ever becoming greedy, because it is off-policy.</li>
+</ul>
+<p>These are <em>tabular</em> guarantees. Q-learning already bootstraps and learns off-policy; add function approximation and convergence can fail. That is the deadly triad of <a href="0014-deadly-triad-convergence.html">lesson 14</a>.</p>
+
+<h3>Learning from someone else's data</h3>
+<p>Three separate distinctions (<a href="../5%20-%20Model-Free%20Control.pdf#page=25">slide 26</a>): <strong>model-based / model-free</strong> (is a transition model used in the update?), <strong>online / offline</strong> (can we gather more interaction, or is the dataset fixed?), and <strong>on-policy / off-policy</strong> (does the behaviour match the target policy?). Q-learning can use transitions from another behaviour policy, but <strong>that does not supply missing state–action experience</strong>: an action never in the dataset gets no evidence, and its tabular entry stays at its initial value.</p>
+
+<h3>Cliff walking</h3>
+<p>A different task (<a href="../5%20-%20Model-Free%20Control.pdf#page=26">slide 27</a>; S&amp;B Example 6.6): deterministic moves, four actions, γ = 1, ε = 0.1. Every ordinary transition gives −1, including arrival at the goal. Stepping into the cliff gives −100 and sends the agent back to start, <strong>and the episode continues</strong>. Only the goal terminates.</p>
+
+<div class="table-wrap">
+<figure class="world compact" role="img" aria-label="Four by twelve grid. Bottom row: start S at the left, ten cliff cells, goal G at the right. Cells (1,1) and (2,1) are just above the first two cliff cells.">
+  <div class="track"><div class="cells grid" style="--cols:12">
+    <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    <div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">→</span></div><div class="cell"><span class="a">↓</span></div>
+    <div class="cell"><span class="a">↑</span></div><div class="cell new"><span class="n">1,1</span></div><div class="cell new"><span class="n">2,1</span></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"><span class="a">↓</span></div>
+    <div class="cell start"><span class="n">S</span></div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell cliff">✕</div><div class="cell goal"><span class="n">G</span></div>
+  </div></div>
+  <figcaption>Red = the cliff (−100, back to S, episode continues). Arrows sketch a safer route a row up; the optimal edge route runs along row 1, right above the cliff. Coordinates (column, row), bottom row 0, left column 0. Outlined: the two cells of the worked example.</figcaption>
+</figure>
+</div>
+
+<p><strong>Prediction:</strong> Q-learning learns the shortest, edge route, because its max-target assumes greedy behaviour from the next step on. SARSA's target includes the exploratory steps it really takes; next to the cliff, one random <em>down</em> costs −100, so edge states look bad and it learns a safer route.</p>
+
+<h3>Which route is “better”? Depends on what you measure</h3>
+<p>Exact expected episode returns from start, γ = 1, ε = 0.1 (<a href="../5%20-%20Model-Free%20Control.pdf#page=29">slide 30</a>): ε-greedy around the edge route ≈ <strong>−52</strong>; ε-greedy around the top route ≈ <strong>−22</strong>; greedy edge route with no exploration <strong>−13</strong>. <em>A shorter greedy route can be worse while exploration continues.</em> On the S&amp;B learning curve (sum of rewards per episode during learning), SARSA sits near −25 and Q-learning near −50 (<a href="../5%20-%20Model-Free%20Control.pdf#page=30">slide 31</a>). So ask: reward collected <em>while learning</em>? Quality of the <em>final greedy policy</em> in separate evaluation? Number of falls? A simulator where only the final policy matters, a robot learning near stairs, and sim-to-real deployment need different answers.</p>
+
+<h3>Regret</h3>
+<p><strong>Regret</strong> is the reward lost while learning, compared with acting optimally from the start (<a href="../5%20-%20Model-Free%20Control.pdf#page=31">slide 32</a>). Here the optimal path earns −13 per episode; each episode's shortfall is −13 minus the curve's value, and regret adds them up. Q-learning learns the optimal path but keeps paying for exploration, so it has more regret than SARSA here. (The formal treatment comes with bandits.)</p>
+
+<h3>What if ε decays, or moves can slip?</h3>
+<p>(<a href="../5%20-%20Model-Free%20Control.pdf#page=32">slide 33</a>) <strong>Decaying ε:</strong> exploration gets cheaper, SARSA's preferred path moves toward the edge, and under the convergence conditions both approach the optimal greedy policy (return → −13). <strong>Slippery moves</strong> (like the grid's 0.8/0.1/0.1): now falling is a risk of the <em>environment</em>, not just of exploration. \(q^*\) itself changes, so even the optimal path may move away from the edge, depending on the slip probability and the cost of a fall.</p>
+
+<h3>Debugging and fair comparisons</h3>
+<p>Three bugs to recognise (<a href="../5%20-%20Model-Free%20Control.pdf#page=33">slide 34</a>): SARSA puts one \(A_{t+1}\) in the target but then executes a freshly drawn action; Q-learning executes its max action instead of its ε-greedy choice; a goal transition adds γ × an initialised terminal Q. A noisy return curve alone does not diagnose non-convergence; check coverage, step sizes, target correctness (<a href="../5%20-%20Model-Free%20Control.pdf#page=34">slide 35</a>). For a fair comparison, fix an <em>interaction budget</em> (e.g. 10,000 transitions), repeat runs, and evaluate frozen policies separately: <strong>the same number of episodes need not mean the same amount of interaction</strong> (<a href="../5%20-%20Model-Free%20Control.pdf#page=35">slide 36</a>).</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Step-size conditions (per pair)</span>
+  \[\sum_k\alpha_k(s,a)=\infty\]
+  \[\sum_k\alpha_k(s,a)^2<\infty\]
+  <p class="note">\(1/k\) ✓ · constant α ✗ (second sum diverges) · \(1/k^2\) ✗ (first sum is finite). <a href="../reference/formula-sheet-mt2.html#convergence-tabular">Formula sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Regret over N episodes (cliff example)</span>
+  \[\text{Regret}=\sum_{i=1}^{N}\big(v_*(s_0)-G^{(i)}\big)=\sum_{i=1}^N\big(-13-G^{(i)}\big)\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: a target beside the cliff (slides 28–29)</h2>
+<p>Observed (1,1), right, −1, (2,1); the selected next action is <em>down</em> (into the cliff). γ = 1, α = 0.5, \(Q((1,1),\text{right})=-20\). At (2,1): \(Q(\text{down})=-113\), \(\max_aQ=Q(\text{right})=-10\).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>SARSA</th><th>Q-learning</th></tr></thead>
+  <tbody>
+    <tr><td>\(U_t\)</td><td>\(-1+(-113)=-114\)</td><td>\(-1+(-10)=-11\)</td></tr>
+    <tr><td>New \(Q((1,1),\text{right})\)</td><td>\(-20+0.5(-114+20)=\mathbf{-67}\)</td><td>\(-20+0.5(-11+20)=\mathbf{-15.5}\)</td></tr>
+  </tbody>
+</table></div>
+<p>One exploratory <em>down</em> drags SARSA's value of the edge move far down; Q-learning ignores it. Now execute that down: reward −100, next state = <strong>start</strong>. The episode is not over, so the continuation is <em>not</em> zero: Q-learning uses \(U=-100+\max_aQ(\text{start},a)\); SARSA uses −100 plus Q at the action it selects at start.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe (open-ended “which method?”)</h2>
+<ol>
+  <li>Is there a model? If not, model-free. Can you interact more, or only use logged data (online vs offline)?</li>
+  <li>Does data come from another policy (logs, a human, a random policy)? → off-policy (Q-learning family). Say that missing actions still get no evidence.</li>
+  <li>Episodic and short → MC is possible; continuing or long → TD.</li>
+  <li>Is exploration costly (robot, stairs, money)? Then reward-while-learning matters: on-policy SARSA learns behaviour that accounts for its own exploration; mention decaying ε.</li>
+  <li>State what you'd measure (training reward, falls, frozen greedy return) and on what budget.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Constant α never fully converges</strong> with noisy targets: \(\sum\alpha^2=\infty\).</li>
+  <li><strong>Fixed-ε SARSA/MC do not target \(q^*\).</strong> They need GLIE. Q-learning does not.</li>
+  <li><strong>Tabular guarantees don't transfer</strong> to function approximation (lesson 14).</li>
+  <li><strong>A fall resets the state, not the episode.</strong> Continuation after −100 is Q(start, ·), not 0.</li>
+  <li><strong>Every ordinary step is −1, including the one into the goal.</strong> The greedy edge route is 13 steps → −13.</li>
+  <li><strong>Q-learning: best final greedy policy, worst reward while exploring</strong> (fixed ε). SARSA: the reverse.</li>
+  <li><strong>Off-policy ≠ coverage.</strong> An action absent from the data has no evidence, whatever the algorithm.</li>
+  <li><strong>Same number of episodes ≠ same interaction.</strong> Compare on transitions, with repeated runs.</li>
+  <li><strong>Terminal transition: no γ × Q(terminal).</strong> If terminal entries were initialised non-zero, this bug biases every value.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../5%20-%20Model-Free%20Control.pdf#page=24">Slides 5, slides 25–38</a> (PDF pages 24–37). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=154">Example 6.6 Cliff Walking</a> (p. 132) and the step-size conditions in <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=55">§2.5</a> (p. 33, eq. 2.7) <span class="src" title="Sutton &amp; Barto §2.5, eq. 2.7; the slides cite these conditions from deck 4">📖</span>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Give Claude a scenario (a delivery drone, a trading bot) and say which method you'd use and what you'd measure. Ask it to grade the answer the way Spring 25 MT2 Q3 was graded.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which per-pair step-size schedule meets both \(\sum\alpha_k=\infty\) and \(\sum\alpha_k^2&lt;\infty\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">\(\alpha_k=0.1\) for every single pair update</li>
+    <li data-key="b">\(\alpha_k=1/k^2\) on the pair's \(k\)-th update</li>
+    <li data-key="c">\(\alpha_k=1/k\) on the pair's \(k\)-th update</li>
+    <li data-key="d">\(\alpha_k=0.5^k\) on the pair's \(k\)-th update</li>
+  </ol>
+  <div class="solution"><p>\(\sum1/k=\infty\) (harmonic) and \(\sum1/k^2&lt;\infty\). Constant α makes \(\sum\alpha^2\) infinite. \(1/k^2\) and \(0.5^k\) have finite \(\sum\alpha\), so they stop learning too early.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>GLIE means:</p></div>
+  <ol class="opts">
+    <li data-key="a">every pair keeps being tried, while behaviour becomes greedy in time</li>
+    <li data-key="b">the step size shrinks, and the target policy stays exactly ε-greedy</li>
+    <li data-key="c">each new episode starts from a random state-action pair chosen uniformly</li>
+    <li data-key="d">the learner is greedy from the start, with infinitely long episodes</li>
+  </ol>
+  <div class="solution"><p>Greedy in the Limit with Infinite Exploration: exploration fades (e.g. ε → 0 slowly) while every pair still gets data. It's what MC control and SARSA need to reach \(q^*\).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Redo the worked example with α = 0.1 (everything else the same: \(Q((1,1),\text{right})=-20\), observed −1 to (2,1), selected next action down with \(Q=-113\), max at (2,1) is −10, γ = 1).</p></div>
+  <div class="answers">
+    <label>SARSA = <input data-answer="-29.4"></label>
+    <label>Q-learning = <input data-answer="-19.1"></label>
+  </div>
+  <div class="solution"><p>SARSA: \(-20+0.1(-114+20)=-20-9.4=-29.4\). Q-learning: \(-20+0.1(-11+20)=-19.1\).</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>The agent executes down at (2,1): reward −100, next state start. \(Q((2,1),\text{down})=-113\), α = 0.5, γ = 1. At start: \(Q(\text{up})=-14\), \(Q(\text{right})=-30\), \(Q(\text{left})=Q(\text{down})=-15\). SARSA's next selected action at start is right. New \(Q((2,1),\text{down})\) for each method?</p></div>
+  <div class="answers">
+    <label>SARSA = <input data-answer="-121.5"></label>
+    <label>Q-learning = <input data-answer="-113.5"></label>
+  </div>
+  <div class="solution"><p>A fall is not terminal, so both bootstrap from start. SARSA: \(U=-100+(-30)=-130\), \(-113+0.5(-130+113)=-121.5\). Q-learning: \(U=-100+\max(-14,-30,-15,-15)=-114\), \(-113+0.5(-1)=-113.5\). Using \(U=-100\) (treating the fall as terminal) is the trap.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>With ε fixed at 0.1 on cliff walking, which statement matches slides 30–32?</p></div>
+  <ol class="opts">
+    <li data-key="a">SARSA learns the edge route and collects more reward while learning</li>
+    <li data-key="b">Q-learning learns the safe route and has less regret than SARSA</li>
+    <li data-key="c">both methods learn one route and earn the same training reward</li>
+    <li data-key="d">Q-learning learns the edge route but collects less reward while learning</li>
+  </ol>
+  <div class="solution"><p>Q-learning's greedy target finds the optimal edge route (−13 when greedy), but while ε = 0.1 it keeps falling: ≈ −52 per episode for ε-greedy on the edge. SARSA learns the safer route (≈ −22 under ε-greedy) and so has less regret here.</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In cliff walking, when does an episode end?</p></div>
+  <ol class="opts">
+    <li data-key="a">when the agent falls off the cliff or reaches the goal</li>
+    <li data-key="b">only when the agent reaches the goal; falls just reset position</li>
+    <li data-key="c">after a fixed number of steps, whether or not it succeeds</li>
+    <li data-key="d">when the agent's total return drops below minus one hundred overall</li>
+  </ol>
+  <div class="solution"><p>Slide 29: a fall gives −100 and returns the agent to start; the episode continues. Only the goal terminates.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>The optimal policy earns −13 per episode. A learner's first four episodes return −40, −25, −20, −15. What is its regret over these four episodes?</p></div>
+  <div class="answers"><label>regret = <input data-answer="48"></label></div>
+  <div class="solution"><p>Shortfalls \(-13-G\): 27, 12, 7, 2. Sum = 48. Regret counts reward lost <em>while learning</em>, not just the final policy's quality.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Explain how the greedy edge route can be worth −13 while ε-greedy behaviour around the same route is worth only ≈ −52, and the ε-greedy top route ≈ −22.</p></div>
+  <div class="solution"><p>Greedy edge: 13 steps at −1, never a fall. Under ε-greedy, each step next to the cliff has probability \(\varepsilon/4=0.025\) of a random <em>down</em>: −100 and back to start, then the walk restarts. Over a dozen edge steps, falls happen often enough to average ≈ −52. The top route is longer but a random move there doesn't hit the cliff, so it averages ≈ −22. The route that is best <em>without</em> exploration isn't best <em>with</em> it.</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag int">Intuition</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>(a) ε decays slowly to 0: what happens to SARSA's route? (b) Moves now slip (0.8 intended, 0.1 each perpendicular) and ε = 0 after learning: is the edge route still optimal?</p></div>
+  <div class="solution">
+    <p><strong>(a)</strong> Exploration becomes cheaper, so SARSA's values near the edge improve and its preferred path moves toward the edge. Under GLIE both SARSA and Q-learning approach the optimal greedy policy, return → −13.</p>
+    <p><strong>(b)</strong> Not necessarily. Falling is now a risk of the <em>environment</em>: an intended right next to the cliff slips down with probability 0.1. \(q^*\) itself changes, and the optimal path may move away from the edge, depending on the slip probability and the fall cost.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag int">Intuition</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Slide 34's three bugs. For each, say what goes wrong: (i) SARSA chooses \(A_{t+1}\) for its target, then draws a different action to execute. (ii) Q-learning always executes the maximizing action. (iii) A goal transition uses \(R+\gamma Q(\text{goal},\cdot)\) with a terminal entry initialised to 5.</p></div>
+  <div class="solution">
+    <p><strong>(i)</strong> The target's continuation no longer matches what is executed, so it is no longer evaluating the policy it follows (no longer on-policy). Fix: execute the action used in the target.</p>
+    <p><strong>(ii)</strong> No exploration: it can lock in on an early favourite (lesson 10, slide 9) and untried pairs never get data. Fix: execute the ε-greedy behaviour action; the max belongs only in the target.</p>
+    <p><strong>(iii)</strong> The terminal continuation should be 0. The goal transition's target becomes \(R+5\gamma\), and that error propagates backward to every value. Fix: \(U=R\) on terminal transitions (or keep terminal entries at 0).</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>You run tabular Q-learning on a fixed log. Action <em>up</em> in state s never appears in it. What happens to \(Q(s,\text{up})\)?</p></div>
+  <ol class="opts">
+    <li data-key="a">it still converges to \(q^*(s,\text{up})\) anyway, because Q-learning is off-policy</li>
+    <li data-key="b">it copies the value of the best logged action there</li>
+    <li data-key="c">it stays at its initial value, as nothing updates it</li>
+    <li data-key="d">it is estimated from neighbouring states through the max operator</li>
+  </ol>
+  <div class="solution"><p>Off-policy lets you use another policy's transitions, but it doesn't create missing experience (slide 26). A tabular entry changes only when that pair is updated. It still appears in other targets' maxes, which is dangerous if its initial value is high.</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag def">Definition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>A team trains Q-learning on a fixed dataset of human driving logs, with no simulator and no transition model. Classify it.</p></div>
+  <ol class="opts">
+    <li data-key="a">model-free, offline, off-policy</li>
+    <li data-key="b">model-based, offline, on-policy</li>
+    <li data-key="c">model-free, online, on-policy</li>
+    <li data-key="d">model-based, online, off-policy</li>
+  </ol>
+  <div class="solution"><p>No model in the update → model-free. Fixed dataset, no more interaction → offline. Data from humans, learning the greedy policy → off-policy.</p></div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>A real robot must learn to cross a room next to a staircase; a fall damages it. You can only learn on the real robot. Pick SARSA or Q-learning, say what you'd measure, and give one safeguard. (Graded like Spring 25 MT2 Q3: justification and consistency.)</p></div>
+  <div class="solution">
+    <p><strong>Method:</strong> SARSA (on-policy) with ε-greedy and slowly decaying ε. Its targets include its own exploratory steps, so it learns to keep away from the stairs <em>while</em> exploring: less regret, fewer falls during learning (the cliff-walking lesson). Q-learning would learn the shortest, edge-hugging route and fall more while learning.</p>
+    <p><strong>Measure:</strong> falls (or damage) during training within a fixed interaction budget as the primary metric; frozen greedy-policy return in separate evaluation as secondary; repeated runs.</p>
+    <p><strong>Safeguard:</strong> a hard-coded rule that blocks actions toward the stairs, or pre-training in simulation; reward shaping with a large fall penalty.</p>
+  </div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Two methods were compared after 500 episodes each. Why might that be unfair?</p></div>
+  <ol class="opts">
+    <li data-key="a">episodes always contain the same number of transitions for both methods</li>
+    <li data-key="b">one method's episodes can be much longer, using far more interaction</li>
+    <li data-key="c">500 episodes are too few for tabular methods to learn anything</li>
+    <li data-key="d">episode counts ignore the discount factor that is used inside returns</li>
+  </ol>
+  <div class="solution"><p>Slide 36: “Same number of episodes need not mean the same amount of interaction.” A learner that wanders or falls takes more steps per episode. Compare on a fixed transition budget, with repeated runs.</p></div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0011-sarsa-qlearning-expected-sarsa.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0013-linear-value-approximation.html">Next: Linear value approximation →</a>
+</nav>
+
+</main>
+</body>
+</html>

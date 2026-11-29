@@ -1,4 +1,4 @@
-# Reinforcement Learning (COMP438/538 MT1) Resources
+# Reinforcement Learning (COMP438/538) Resources
 
 ## Knowledge
 
@@ -12,6 +12,17 @@
   Classic, clear lectures; listed in the course slides. Use for: a second explanation of Bellman equations (L2–3) and MC/TD (L4).
 - [Shiyu Zhao, _Mathematical Foundations of RL_](https://github.com/MathFoundationRL/Book-Mathematical-Foundation-of-Reinforcement-Learning)
   Rigorous treatment of Bellman equations and contraction. Use for: proofs behind policy evaluation and policy improvement.
+
+## Knowledge — Midterm 2 (slides 5–8)
+
+- [Slides 5–8 (local PDFs)](./5%20-%20Model-Free%20Control.pdf): 5 Model-Free Control, 6 Value Function Approximation, 7 Deep Q-Learning, 8 Policy Gradients.
+  The MT2 scope. Footer slide numbers skip; link by PDF page (see NOTES.md).
+- [Past MT2s (local)](./Previous%20Exams-20261031/)
+  Fall 19, Spring 21, Spring 23 (no solutions), Spring 25. Use for: timed practice. Skip bandits, TRPO/PPO, DPG, RLHF, traces, LSTD/batch least squares.
+- Sutton & Barto (local/online as above): §5.3–5.5 (MC control, ε-soft), §6.4–6.7 (Sarsa, Q-learning, Expected Sarsa, maximization bias & Double Q), Ch. 9 (on-policy prediction with approximation), Ch. 10.1 (episodic semi-gradient control), §11.2–11.3 (Baird, deadly triad), Ch. 13.1–13.4 (policy gradients, REINFORCE, baseline), §13.5 (actor-critic).
+- 🌐 [Mnih et al. 2015, “Human-level control through deep RL” (DQN)](https://www.nature.com/articles/nature14236). Use for: replay, target network, ablation table.
+- 🌐 [van Hasselt, Guez & Silver 2016, “Deep RL with Double Q-learning”](https://arxiv.org/abs/1509.06461). Use for: overestimation plots, Double DQN target.
+- 🌐 [David Silver, Lecture 5 (Model-free control), 6 (Value function approximation), 7 (Policy gradient)](https://www.davidsilver.uk/teaching/). Use for: a second explanation; deck 8 borrows from L7.
 
 ## Wisdom (Communities)
 

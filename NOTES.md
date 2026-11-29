@@ -11,3 +11,11 @@
 - Exam patterns: Q1 open-ended MDP modelling; Q2 DP by hand (2 sweeps PE + 2 sweeps VI + extraction, sometimes exact linear solve); Q3 MC (first/every visit, often Q-values) + a TD/SARSA/Q-learning table. Spring 25 gave an unlabelled equation sheet.
 - Instructor's grading notes reward consistency and justification in open-ended answers.
 - Older-exam topics not in Fall 2026 slides: eligibility traces (Fall 19), function approximation and REINFORCE (Spring 23/25).
+
+## MT2 (from 2026-11-29)
+- Exam within a week of 2026-11-29. Scope: slides 5–8. Same lesson format as MT1. No bonus lessons.
+- **Source icons:** anything not in the slides is marked `<span class="src" title="exact source">📖</span>` (Sutton & Barto) or `🌐` (other outside source: papers, Silver, past-paper-only topics). Past-exam questions on slide topics are just tagged Exam-style, no icon.
+- Casual tone is fine ("bro"). Asks "why" about solutions. Visuals helped (asked to "visualize the cells" → `.world` component).
+- Slide decks skip footer numbers; link by PDF page. D5: page = slide−1 from slide 5 on. D6: page = slide for ≤22, slide−1 for 24–35, slide−2 for ≥37. D7: ≤7 same; 9–14 → −1; 18–24 → −4; 26–32 → −5; ≥35 → −7. D8: ≤39 same; 41–42 → −1; ≥44 → −2.
+- MT2 exam patterns: (1) derive ∇ln π for a given policy (every year PG is tested, 10–15 pts); (2) linear FA updates by hand (MC/TD/critic/actor); (3) Q-learning / SARSA tables and on/off-policy comparisons; (4) deep-RL tricks vs bias/variance/non-stationary targets/correlated samples — negative marking for wrong claims; (5) open-ended "pick an algorithm and justify"; T/F blocks. Spring 25 equation sheet lacks SARSA, REINFORCE, DQN loss.
+- Publishing: public GitHub repo MelihOksak/comp538-rl-prep (PDFs gitignored); Netlify comp538-rl-prep (lessons-only, deploy from `git archive HEAD index.html lessons reference assets`). Never commit, push or deploy without asking.

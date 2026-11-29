@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L19 · Baselines, Advantage &amp; Critics</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0019">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 19 of 19</p>
+  <h1>Baselines, the advantage &amp; the step to a critic</h1>
+  <p class="meta">≈ 12 min read · 14 questions · Slides 8 (Policy Gradients), slides 46–55</p>
+  <nav class="lesson-nav">
+    <a href="0018-pg-theorem-reinforce.html">← Prev: PG theorem &amp; REINFORCE</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="../index.html">Back to course index →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>The biggest recent MT2 computations are actor-critic steps:</strong> Spring 25 MT2 Q1b–d (22 pts: linear critic, Poisson actor, “δ = 0 but I wanted to see individual calculations”) and Spring 21 MT2 Q3e (13 pts: Gaussian actor, linear critic, two transitions from zero weights). Fall 19 MT3 Q2 asked how a value baseline reduces variance and what actor-critic adds. Deck 8 stops right before the full actor-critic algorithm, so the one-step actor-critic update below is marked 📖, but the exams need it.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Better than what the policy usually gets?</h3>
+<p>Back to High in the fork at θ = 0 (<a href="../8%20-%20Policy%20Gradients.pdf#page=44">slide 46</a>): up earns 4 (score +½, product 2), down earns 2 (score −½, product −1). Down earned a positive reward, so a down sample makes down <em>more</em> likely, even though up is better. That's one source of REINFORCE's variance; only with many samples does the policy drift toward up. What this policy usually gets from High is \(\tfrac12(4)+\tfrac12(2)=3\). Subtract 3: up gives \((+1)(+\tfrac12)=+\tfrac12\), down gives \((-1)(-\tfrac12)=+\tfrac12\). <strong>Now both samples push toward up</strong>, and the average is still ½.</p>
+
+<h3>Why any state baseline is allowed</h3>
+<p>For any function \(b(s)\) of the state (<a href="../8%20-%20Policy%20Gradients.pdf#page=45">slide 47</a>):</p>
+\[\begin{aligned}\mathbb E_\pi\big[b(s)\nabla\ln\pi(A_t\mid s,\boldsymbol\theta)\mid S_t=s\big]&=b(s)\sum_a\pi(a\mid s)\nabla\ln\pi(a\mid s)\\&=b(s)\sum_a\nabla\pi(a\mid s)=b(s)\nabla\sum_a\pi(a\mid s)\\&=b(s)\nabla1=0.\end{aligned}\]
+<p>So subtracting it changes nothing in expectation. The step that needs <strong>b not to depend on the action</strong> is pulling \(b(s)\) out of the sum over actions. The estimator becomes</p>
+\[\hat g=\sum_{t=0}^{T-1}\gamma^t\big[G_t-b(S_t)\big]\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta).\]
+
+<h3>Same expected update, different spread</h3>
+<p>Fork, θ = 0, γ = 1, with \(v^\pi\) = 4 at Start, 3 at High, 1 at Low (<a href="../8%20-%20Policy%20Gradients.pdf#page=46">slide 48</a>):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Weight on each score</th><th class="num">up,up</th><th class="num">up,down</th><th class="num">down,up</th><th class="num">down,down</th><th class="num">Mean</th><th class="num">Var</th></tr></thead>
+  <tbody>
+    <tr><td>\(G_0\) (full return)</td><td class="num">6</td><td class="num">0</td><td class="num">0</td><td class="num">−2</td><td class="num">1</td><td class="num">9</td></tr>
+    <tr><td>\(G_t\) (reward-to-go)</td><td class="num">5</td><td class="num">1</td><td class="num">−1</td><td class="num">−1</td><td class="num">1</td><td class="num">6</td></tr>
+    <tr><td>\(G_t-3\)</td><td class="num">2</td><td class="num">1</td><td class="num">−1</td><td class="num">2</td><td class="num">1</td><td class="num">1.5</td></tr>
+    <tr><td>\(G_t-v^\pi(S_t)\)</td><td class="num">1.5</td><td class="num">0.5</td><td class="num">0.5</td><td class="num">1.5</td><td class="num">1</td><td class="num">0.25</td></tr>
+    <tr><td>\(G_t-10\)</td><td class="num">−5</td><td class="num">1</td><td class="num">−1</td><td class="num">9</td><td class="num">1</td><td class="num">26</td></tr>
+  </tbody>
+</table></div>
+<p>Example, down then up with \(v^\pi\): \((4-4)(-\tfrac12)+(2-1)(\tfrac12)=\tfrac12\); on its own this episode had given −1. <strong>The mean stays 1 for every baseline; the spread does not, and a poor baseline (10) makes it worse.</strong></p>
+
+<h3>The advantage</h3>
+<p>With \(b=v^\pi\) the weight estimates the <strong>advantage</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=47">slide 49</a>): \(A^\pi(s,a)=q^\pi(s,a)-v^\pi(s)\), since \(\mathbb E_\pi[G_t-v^\pi(S_t)\mid s,a]=A^\pi(s,a)\). Because \(v^\pi\) is a baseline, it can replace \(q^\pi\) in the theorem: \(\nabla J=\mathbb E[\sum_t\gamma^tA^\pi(S_t,A_t)\nabla\ln\pi]\). In Start: \(q^\pi(\text{up})=2+3=5\), \(q^\pi(\text{down})=2+1=3\), \(v^\pi=4\), so up +1 and down −1. Both actions earn +2 immediately, but down is <em>worse than usual</em>.</p>
+
+<h3>REINFORCE with a learned baseline</h3>
+<p>We don't know \(v^\pi\), so learn \(\hat v(s,\mathbf w)\) from the returns, exactly as gradient MC (lesson 13) (<a href="../8%20-%20Policy%20Gradients.pdf#page=48">slides 50–51</a>). For each step of an episode:</p>
+\[\delta\leftarrow G_t-\hat v(S_t,\mathbf w)\]
+  \[\mathbf w\leftarrow\mathbf w+\alpha^{\mathbf w}\delta\nabla\hat v(S_t,\mathbf w)\]
+  \[\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha^{\boldsymbol\theta}\gamma^t\delta\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta).\]
+<p>The value fit changes <strong>w only</strong>, the actor update changes <strong>θ only</strong>, and in the actor update \(\hat v\) is a fixed number: no gradient flows into the baseline. On the short corridor (S&amp;B Fig. 13.2, <a href="../8%20-%20Policy%20Gradients.pdf#page=50">slide 52</a>), the baseline version learns faster per episode, and since each step costs 1, the no-baseline learner also used <em>more interaction</em> for the same number of episodes.</p>
+
+<h3>From a baseline to a critic</h3>
+<p>REINFORCE doesn't bootstrap and must wait for the episode to end. Bootstrapped targets can be used right away, with less variance and some bias (<a href="../8%20-%20Policy%20Gradients.pdf#page=51">slide 53</a>). <strong>Actor</strong>: the policy. <strong>Critic</strong>: a learned \(\hat v(s,\mathbf w)\) that also judges <em>where the action led</em>. <strong>A baseline is used for \(S_t\) only; a critic for \(S_t\) and \(S_{t+1}\).</strong> Use the TD error as the weight on the score (<a href="../8%20-%20Policy%20Gradients.pdf#page=52">slide 54</a>):</p>
+\[\delta_t=R_{t+1}+\gamma\hat v(S_{t+1},\mathbf w)-\hat v(S_t,\mathbf w)\]
+  \[\text{if }\hat v=v^\pi:\ \mathbb E_\pi[\delta_t\mid s,a]=q^\pi(s,a)-v^\pi(s)=A^\pi(s,a).\]
+<p>Start, up: \(2+3-4=+1\), the advantage of up, after one step. But \(\hat v(S_{t+1})\) depends on the chosen action (the action decides the next state), so <strong>an error there is not a baseline</strong>: it can bias the update.</p>
+
+<h3>One-step actor-critic <span class="src" title="Sutton &amp; Barto §13.5, p. 332 (boxed algorithm). Deck 8 ends with “next week: how should the critic learn and how should the actor use it?”">📖</span></h3>
+<p>The natural algorithm (and the one Spring 21 and Spring 25 computed): after each transition, \(\mathbf w\leftarrow\mathbf w+\alpha^{\mathbf w}\delta_t\nabla\hat v(S_t,\mathbf w)\) (semi-gradient TD, lesson 13) and \(\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha^{\boldsymbol\theta}\delta_t\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\), with δ computed once from the <em>old</em> critic. The Spring 25 equation sheet lists the actor step as \(\theta\leftarrow\theta+\alpha\delta\nabla\ln\pi\).</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+<div class="formula">
+  <span class="label">Baseline (any action-independent b)</span>
+  \[\hat g=\sum_t\gamma^t[G_t-b(S_t)]\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\]
+  \[\sum_a\pi(a\mid s)\nabla\ln\pi(a\mid s)=0\]
+  <p class="note"><a href="../reference/formula-sheet-mt2.html#baseline">Formula sheet →</a></p>
+</div>
+<div class="formula">
+  <span class="label">Advantage and TD error</span>
+  \[A^\pi(s,a)=q^\pi(s,a)-v^\pi(s)\]
+  \[\delta_t=R_{t+1}+\gamma\hat v(S_{t+1},\mathbf w)-\hat v(S_t,\mathbf w)\]
+  <p class="note"><a href="../reference/formula-sheet-mt2.html#critic">Formula sheet →</a></p>
+</div>
+<div class="formula">
+  <span class="label">One-step actor-critic, linear critic <span class="src" title="Sutton &amp; Barto §13.5, p. 332">📖</span></span>
+  \[\delta=r+\gamma\mathbf w^\top\mathbf f(s')-\mathbf w^\top\mathbf f(s)\]
+  \[\Delta\mathbf w=\alpha^{\mathbf w}\delta\,\mathbf f(s)\]
+  \[\Delta\boldsymbol\theta=\alpha^{\boldsymbol\theta}\delta\,\nabla\ln\pi(a\mid s,\boldsymbol\theta)\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: can a critic reverse the update? (slide 55)</h2>
+<p>A poor critic, γ = 1, θ = 0: Start 4 (correct), High <strong>0</strong> (true 3), Low <strong>3</strong> (true 1).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>First action</th><th class="num">True \(q^\pi\)</th><th>One-step target with this critic</th></tr></thead>
+  <tbody>
+    <tr><td>up → High</td><td class="num">5</td><td>\(2+0=2\)</td></tr>
+    <tr><td>down → Low</td><td class="num">3</td><td>\(2+3=5\)</td></tr>
+  </tbody>
+</table></div>
+<p>This critic favours down, the worse action. Expected update:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>First decision</th><th>Second decision</th><th class="num">Total</th></tr></thead>
+  <tbody>
+    <tr><td>True values</td><td>\(\tfrac12(5-4)(\tfrac12)+\tfrac12(3-4)(-\tfrac12)=\tfrac12\)</td><td>½</td><td class="num"><strong>+1</strong></td></tr>
+    <tr><td>This critic</td><td>\(\tfrac12(2-4)(\tfrac12)+\tfrac12(5-4)(-\tfrac12)=-\tfrac34\)</td><td>½</td><td class="num"><strong>−¼</strong></td></tr>
+  </tbody>
+</table></div>
+<p>The second decision ends the episode, so there the critic only appears as \(\hat v(S_t)\), a baseline, and its error cancels on average. At the first decision the error sits in \(\hat v(S_{t+1})\), which depends on the action, and it <strong>flips the sign</strong> of the update.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe (actor-critic step, Spring 21/25 style)</h2>
+<ol>
+  <li>Build \(\mathbf f(s)\), \(\mathbf f(s')\) and identify a and r (check the reward formula's signs and squares).</li>
+  <li>Critic values: \(\hat v(s)=\mathbf w^\top\mathbf f(s)\), \(\hat v(s')=\mathbf w^\top\mathbf f(s')\) (0 if terminal).</li>
+  <li>\(\delta=r+\gamma\hat v(s')-\hat v(s)\), computed <em>once</em>, from the old w.</li>
+  <li>Critic: \(\mathbf w+\alpha^{\mathbf w}\delta\mathbf f(s)\). Actor: compute the score at the old θ, then \(\boldsymbol\theta+\alpha^{\boldsymbol\theta}\delta\cdot\text{score}\).</li>
+  <li>Write every intermediate (even if δ = 0). Next transition: use both updated weight vectors.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>The baseline must not depend on the action</strong>, or the zero-mean proof fails.</li>
+  <li><strong>A baseline never changes the expected gradient</strong>; it changes only the variance, and a bad one raises it.</li>
+  <li><strong>No gradient through the baseline</strong> in the actor update: \(\hat v\) is a number there.</li>
+  <li><strong>w and θ have separate updates and step sizes</strong>: value fit → w, actor → θ.</li>
+  <li><strong>A critic is not a baseline</strong>: \(\hat v(S_{t+1})\) depends on the action and can bias, even reverse, the update.</li>
+  <li><strong>TD error ≈ advantage only if the critic is accurate.</strong></li>
+  <li><strong>Compute δ once</strong> with the old critic, and use it for both updates.</li>
+  <li><strong>Positive reward ≠ good action.</strong> Compare with what the policy usually gets.</li>
+  <li><strong>Fewer episodes isn't fewer steps:</strong> compare learning speed by interaction.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../8%20-%20Policy%20Gradients.pdf#page=44">Slides 8, slides 46–55</a> (PDF pages 44–53). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=351">§13.4 REINFORCE with Baseline</a> (p. 329) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=353">§13.5 Actor–Critic Methods</a> (p. 331) <span class="src" title="§13.5 goes past the slides">📖</span>. Past papers: <a href="../Previous%20Exams-20261031/Spring25_IntroToRL_MT2_Solutions.pdf">Spring 25 MT2</a> Q1 and <a href="../Previous%20Exams-20261031/Spring21_IntroToRL_MT2_Solutions.pdf">Spring 21 MT2</a> Q3.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for a two-transition actor-critic problem (Gaussian or softmax actor, linear critic, zero weights). Do both updates and have Claude check each line.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Fork values at θ = 0: \(v^\pi\) = 4 (Start), 3 (High), 1 (Low).</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>High, θ = 0 (scores ±½). Use the baseline b = 2. Give the weighted score for an up sample, for a down sample, and their average.</p></div>
+  <div class="answers">
+    <label>up = <input data-answer="1"></label>
+    <label>down = <input data-answer="0"></label>
+    <label>average = <input data-answer="0.5"></label>
+  </div>
+  <div class="solution"><p>Up: \((4-2)(\tfrac12)=1\). Down: \((2-2)(-\tfrac12)=0\). Average ½: unchanged, as for every baseline.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In the proof that a baseline adds zero in expectation, where must b not depend on the action?</p></div>
+  <ol class="opts">
+    <li data-key="a">when differentiating the policy with respect to θ</li>
+    <li data-key="b">when replacing the return with the action value</li>
+    <li data-key="c">when moving \(b(s)\) out of the action sum</li>
+    <li data-key="d">when weighting each state by its visit frequency</li>
+  </ol>
+  <div class="solution"><p>\(\sum_a\pi(a\mid s)b(s)\nabla\ln\pi=b(s)\sum_a\nabla\pi=b(s)\nabla1=0\) only works if \(b\) can come out of the sum (slide 47).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Check the key identity at p = 0.75 (two actions, scores \(1-p\) and \(-p\)): compute \(\sum_a\pi(a)\nabla\ln\pi(a)\).</p></div>
+  <div class="answers"><label>sum = <input data-answer="0"></label></div>
+  <div class="solution"><p>\(0.75(0.25)+0.25(-0.75)=0.1875-0.1875=0\). That's why any \(b(s)\) times the score averages to zero.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Add a row to slide 48's table: weight \(G_t-2\) (θ = 0, γ = 1). Give the per-episode value for up,up and for down,down, and the variance over the four episodes.</p></div>
+  <div class="answers">
+    <label>up,up = <input data-answer="3"></label>
+    <label>down,down = <input data-answer="1"></label>
+    <label>variance = <input data-answer="2"></label>
+  </div>
+  <div class="solution"><p>up,up: \((6-2)\tfrac12+(4-2)\tfrac12=3\). up,down: \((4-2)\tfrac12+(2-2)(-\tfrac12)=1\). down,up: \((4-2)(-\tfrac12)+(2-2)\tfrac12=-1\). down,down: \((2-2)(-\tfrac12)+(0-2)(-\tfrac12)=1\). Mean 1. Variance \(\tfrac14(4+0+4+0)=2\): between \(G_t-3\) (1.5) and \(G_t\) (6).</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>At p = 0.75, give \(v^\pi(\text{High})\) and the advantages of up and down in High.</p></div>
+  <div class="answers">
+    <label>\(v^\pi(\text{High})\) = <input data-answer="3.5"></label>
+    <label>A(up) = <input data-answer="0.5"></label>
+    <label>A(down) = <input data-answer="-1.5"></label>
+  </div>
+  <div class="solution"><p>\(v=0.75(4)+0.25(2)=3.5\). \(A(\text{up})=4-3.5=0.5\); \(A(\text{down})=2-3.5=-1.5\). Check: \(\sum_a\pi A=0.75(0.5)+0.25(-1.5)=0\) ✓ (advantages average to zero under π).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 48 asks: does a larger baseline help?</p></div>
+  <ol class="opts">
+    <li data-key="a">no; the mean is unchanged, and poor ones raise variance</li>
+    <li data-key="b">yes; any larger baseline always lowers the variance of estimates</li>
+    <li data-key="c">no; a larger baseline biases the gradient estimate toward zero</li>
+    <li data-key="d">yes; it makes every sample push toward the better action</li>
+  </ol>
+  <div class="solution"><p>Baseline 10 gives variance 26 vs 6 with none. The mean is 1 for every baseline (no bias); only a good one (near \(v^\pi\)) shrinks the spread.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>REINFORCE with baseline, one step at t = 0: linear \(\hat v(s)=\mathbf w^\top\mathbf x(s)\), \(\mathbf x(S_0)=(1,1)\), \(\mathbf w=(1,2)\). \(G_0=4\), the action was down at θ = 0 (score −½). \(\alpha^{\mathbf w}=0.1\), \(\alpha^\theta=0.1\). Give δ, the new \(w_1\), and Δθ.</p></div>
+  <div class="answers">
+    <label>δ = <input data-answer="1"></label>
+    <label>new \(w_1\) = <input data-answer="1.1"></label>
+    <label>Δθ = <input data-answer="-0.05"></label>
+  </div>
+  <div class="solution"><p>\(\hat v=3\), δ = 4 − 3 = 1. w = (1,2) + 0.1(1)(1,1) = (1.1, 2.1). Δθ = 0.1 · γ⁰ · 1 · (−½) = −0.05. Down beat the baseline here, so it becomes more likely.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In REINFORCE with a learned baseline, the actor update:</p></div>
+  <ol class="opts">
+    <li data-key="a">changes both θ and w through one combined loss</li>
+    <li data-key="b">backpropagates through \(\hat v\) to make the baseline value larger</li>
+    <li data-key="c">changes only w, using the score as its gradient</li>
+    <li data-key="d">changes only θ, treating \(\hat v(S_t,\mathbf w)\) as a fixed number</li>
+  </ol>
+  <div class="solution"><p>Slide 51: the value fit changes w only; the actor update changes θ only, and no gradient flows back into the baseline.</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Exact critic (\(\hat v=v^\pi\), θ = 0, γ = 1). Give the TD error for Start, down → Low, and for High, down → end.</p></div>
+  <div class="answers">
+    <label>Start, down = <input data-answer="-1"></label>
+    <label>High, down = <input data-answer="-1"></label>
+  </div>
+  <div class="solution"><p>\(2+v(\text{Low})-v(\text{Start})=2+1-4=-1=A(\text{Start,down})\). \(2+0-v(\text{High})=2-3=-1=A(\text{High,down})\). With an exact critic, δ is a one-step sample of the advantage (here exactly it, since the fork is deterministic).</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>A different critic: Start 4, High 2, Low 1 (γ = 1, θ = 0). Give the expected first-decision update \(\sum_a\pi(a)\,\delta(a)\,\text{score}(a)\) and the total expected update (the second decision still contributes ½).</p></div>
+  <div class="answers">
+    <label>first decision = <input data-answer="0.25"></label>
+    <label>total = <input data-answer="0.75"></label>
+  </div>
+  <div class="solution"><p>Up: \(\delta=2+2-4=0\). Down: \(\delta=2+1-4=-1\). First decision: \(\tfrac12(0)(\tfrac12)+\tfrac12(-1)(-\tfrac12)=0.25\). Total 0.75 instead of the true 1: biased (High is underestimated), but at least the sign is right.</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Why can an inaccurate <em>critic</em> bias the gradient when an inaccurate <em>baseline</em> cannot?</p></div>
+  <ol class="opts">
+    <li data-key="a">the critic is trained by TD, while baselines are never learned</li>
+    <li data-key="b">the critic's \(\hat v(S_{t+1})\) depends on the action, so isn't a baseline</li>
+    <li data-key="c">the critic uses a larger step size than the policy parameters</li>
+    <li data-key="d">baselines are always exact, because they come from the full returns</li>
+  </ol>
+  <div class="solution"><p>A baseline \(b(S_t)\) is fixed before the action, so its error averages out. The critic also uses \(\hat v(S_{t+1})\), and the action chooses \(S_{t+1}\), so errors there can favour some actions (slides 54–55). Baselines can be learned too (slide 50).</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span><span class="src" title="One-step actor-critic update: Sutton &amp; Barto §13.5; problem from Spring 21 MT2 Q3e">📖</span></div>
+  <div class="q-text"><p><strong>Spring 21 MT2 Q3e, transition 1.</strong> Pendulum, features \(\mathbf f(s)=(\theta,\dot\theta)=(0.4,-0.5)\). Reward \(r=-\theta^2-\beta u^2\) with β = 1. Gaussian actor with mean \(\mathbf w^\top\mathbf f(s)\), σ = 0.2; linear critic \(\mathbf v^\top\mathbf f(s)\). All weights start at 0, γ = 1, α = 0.2 for both. The action taken is u = −0.2. Give r, δ, the new critic weights and the new actor weights.</p></div>
+  <div class="answers">
+    <label>r = <input data-answer="-0.2"></label>
+    <label>δ = <input data-answer="-0.2"></label>
+    <label>critic \(v_1\) = <input data-answer="-0.016"></label>
+    <label>critic \(v_2\) = <input data-answer="0.02"></label>
+    <label>actor \(w_1\) = <input data-answer="0.08"></label>
+    <label>actor \(w_2\) = <input data-answer="-0.1"></label>
+  </div>
+  <div class="solution">
+    <p>\(r=-0.16-0.04=-0.2\). Zero critic → both values 0 → δ = −0.2.</p>
+    <p>Critic: \(\mathbf v=0+0.2(-0.2)(0.4,-0.5)=(-0.016,\,0.02)\).</p>
+    <p>Actor score at w = 0 (μ = 0): \((u-\mu)\mathbf f/\sigma^2=(-0.2/0.04)(0.4,-0.5)=(-2,\,2.5)\). \(\mathbf w=0+0.2(-0.2)(-2,2.5)=(0.08,\,-0.1)\).</p>
+    <p>The action was bad (δ &lt; 0) and below the mean, so the mean moves <em>away</em> from it: at this state the new mean is \(0.08(0.4)-0.1(-0.5)=0.082&gt;0\).</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span><span class="src" title="Poisson actor and one-step actor-critic are beyond the slides: Spring 25 MT2 Q1b–d; S&amp;B §13.5">🌐</span></div>
+  <div class="q-text"><p><strong>Spring 25 MT2 Q1c–d.</strong> \(\mathbf f(s_3)=\mathbf f(s_4)=(9,6,1)\), \(a_3=5\), \(r_3=3\), γ = 0.5, α = 0.005. Critic \(\mathbf w=(-1,2,3)\); Poisson actor with \(\lambda=\boldsymbol\theta^\top\mathbf f\), \(\boldsymbol\theta=(1,-1,-2)\) (score \(a\mathbf f/\lambda-\mathbf f\)). Give \(\hat v(s_3)\), δ, the first component of the score, and the first component of Δθ.</p></div>
+  <div class="answers">
+    <label>\(\hat v(s_3)\) = <input data-answer="6"></label>
+    <label>δ = <input data-answer="0"></label>
+    <label>score₁ = <input data-answer="36"></label>
+    <label>Δθ₁ = <input data-answer="0"></label>
+  </div>
+  <div class="solution"><p>\(\hat v(s_3)=\hat v(s_4)=-9+12+3=6\). δ = 3 + 0.5(6) − 6 = 0, so Δw = 0. λ = 9 − 6 − 2 = 1; score = \(5\mathbf f-\mathbf f=4\mathbf f=(36,24,4)\). Δθ = αδ·score = 0. Show every number anyway: “The TD error is zero but I wanted to see individual calculations.”</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p><strong>Spring 25 MT2 Q2c (8 pts, wrong arguments lose points).</strong> What does collecting multiple trajectories before each policy-gradient update do to variance, correlated samples, bias and non-stationary targets?</p></div>
+  <div class="solution">
+    <p><strong>Variance:</strong> the main effect. Averaging independent episodes' estimates lowers the variance of the update (slide 39; official rubric 6 pts).</p>
+    <p><strong>Correlated samples:</strong> reduced, since different trajectories are independent (2 pts).</p>
+    <p><strong>Bias:</strong> none on-policy (all trajectories come from the current θ); it could appear if old trajectories were reused off-policy.</p>
+    <p><strong>Non-stationary targets:</strong> no direct effect (accepted answer).</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0018-pg-theorem-reinforce.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet →</a>
+</nav>
+
+</main>
+</body>
+</html>

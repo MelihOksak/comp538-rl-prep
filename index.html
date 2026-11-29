@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RL Midterm 1 Prep</title>
+<title>RL Midterm Prep</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="assets/course.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -15,15 +15,65 @@
 
 <header>
   <p class="kicker">COMP438/538 Reinforcement Learning · Fall 2026</p>
-  <h1>Midterm 1 prep</h1>
-  <p class="meta">Nine short lessons covering slides 1–4, in the style of past first midterms.</p>
+  <h1>RL midterm prep</h1>
+  <p class="meta">Midterm 2: ten lessons on slides 5–8. Midterm 1: nine lessons on slides 1–4.</p>
   <nav class="lesson-nav">
-    <a href="lessons/0001-mdp-formulation.html">Start with Lesson 1 →</a>
+    <a href="lessons/0010-mc-control-epsilon-greedy.html">Start MT2 with Lesson 10 →</a>
     <span class="spacer"></span>
-    <a href="reference/formula-sheet.html">Formula sheet &amp; traps</a>
+    <a href="reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <a href="reference/formula-sheet.html">MT1 formula sheet</a>
   </nav>
 </header>
 
+<h2>Midterm 2</h2>
+
+<p class="lede">Same format as MT1: each lesson is a 10–15 minute read (summary, formulae, a worked example from the slides, an exam recipe, the catches), then 14 questions from recall to exam level. Anything that isn't in the slides is marked <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> (textbook) or <span class="src" title="Paper, other course or past exam">🌐</span> (other source); hover for the exact source.</p>
+
+<div class="box radar">
+  <span class="label">What MT2 looks like</span>
+  <p>From the four past MT2s (Spring 25 is the closest: closed book, 100 min, unlabelled equation sheet):</p>
+  <ul>
+    <li><strong>Derive a score \(\nabla\ln\pi\)</strong> for a given policy (Gaussian, Poisson, softmax): 10–15 pts whenever policy gradients are tested.</li>
+    <li><strong>Linear updates by hand:</strong> features → MC / TD(0) / critic / actor steps (Fall 19 Q2, Spring 21 Q3e, Spring 25 Q1).</li>
+    <li><strong>Q-learning / SARSA tables</strong> and on- vs off-policy comparisons (Fall 19 Q1, Spring 21 Q1).</li>
+    <li><strong>Deep-RL tricks</strong> vs bias, variance, non-stationary targets, correlated samples (Spring 25 Q2, negative marking).</li>
+    <li><strong>Open-ended “pick an algorithm and justify it”</strong> (Spring 25 Q3, Spring 23 Q2) and T/F blocks.</li>
+  </ul>
+  <p>The <a href="reference/formula-sheet-mt2.html#equation-decoder">decoder</a> explains the Spring 25 equation sheet.</p>
+</div>
+
+<h3>Lessons</h3>
+<ol class="lesson-list" start="10">
+  <li data-lesson="0010"><span class="n">10</span><a class="t" href="lessons/0010-mc-control-epsilon-greedy.html">From prediction to control: Q-values, ε-greedy &amp; MC control</a><span class="p"></span><span class="d">Why Q, GPI, exploration, ε-greedy probabilities, on-policy first-visit MC control, best ε-soft. Slides 5.</span></li>
+  <li data-lesson="0011"><span class="n">11</span><a class="t" href="lessons/0011-sarsa-qlearning-expected-sarsa.html">SARSA, Q-learning &amp; Expected SARSA</a><span class="p"></span><span class="d">Three targets, behaviour vs target policy, Fall 19 Q-learning table. Slides 5.</span></li>
+  <li data-lesson="0012"><span class="n">12</span><a class="t" href="lessons/0012-convergence-cliff-regret.html">Convergence, cliff walking &amp; regret</a><span class="p"></span><span class="d">GLIE, step sizes, offline data, cliff targets, regret, fair comparisons. Slides 5.</span></li>
+  <li data-lesson="0013"><span class="n">13</span><a class="t" href="lessons/0013-linear-value-approximation.html">Gradient MC &amp; semi-gradient TD</a><span class="p"></span><span class="d">VE, linear features, aliasing, semi-gradient Sarsa / Q-learning, Fall 19 Q2 updates. Slides 6.</span></li>
+  <li data-lesson="0014"><span class="n">14</span><a class="t" href="lessons/0014-deadly-triad-convergence.html">TD fixed points &amp; the deadly triad</a><span class="p"></span><span class="d">Best fit vs fixed point, the w/2w divergence, Baird, convergence tables. Slides 6.</span></li>
+  <li data-lesson="0015"><span class="n">15</span><a class="t" href="lessons/0015-dqn-replay-target-network.html">DQN: replay &amp; target networks</a><span class="p"></span><span class="d">Minibatch labels, terminal masks, Polyak, sequential vs batch, ablations, Spring 25 Q2. Slides 7.</span></li>
+  <li data-lesson="0016"><span class="n">16</span><a class="t" href="lessons/0016-maximization-bias-double-dqn.html">Maximization bias &amp; Double DQN</a><span class="p"></span><span class="d">E[max] ≥ max E, Double Q tables, Double DQN labels, Rainbow in one line each. Slides 7.</span></li>
+  <li data-lesson="0017"><span class="n">17</span><a class="t" href="lessons/0017-policy-parametrization-score.html">Policy parametrization &amp; the score function</a><span class="p"></span><span class="d">Why stochastic, softmax / Gaussian, objectives, CEM, finite differences, deriving scores. Slides 8.</span></li>
+  <li data-lesson="0018"><span class="n">18</span><a class="t" href="lessons/0018-pg-theorem-reinforce.html">The PG theorem &amp; REINFORCE</a><span class="p"></span><span class="d">Trajectory derivation, reward-to-go, the theorem on the fork, REINFORCE by hand, the outer γᵗ. Slides 8.</span></li>
+  <li data-lesson="0019"><span class="n">19</span><a class="t" href="lessons/0019-baselines-advantage-critic.html">Baselines, advantage &amp; critics</a><span class="p"></span><span class="d">Zero-mean proof, variance table, REINFORCE with baseline, TD error as advantage, actor-critic exam steps. Slides 8.</span></li>
+</ol>
+
+<h3>Seven-day plan (MT2)</h3>
+<p>Two lessons a day, then past papers under exam conditions. Start each day by redoing yesterday's missed questions <em>without</em> looking at the solutions first.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Day</th><th>New material</th><th>Review / practice</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Lessons 10, 11</td><td>Skim <a href="lessons/0009-bonus-sarsa-q-learning.html">lesson 9</a> worked example first</td></tr>
+    <tr><td>2</td><td>Lessons 12, 13</td><td>Missed questions from 10–11</td></tr>
+    <tr><td>3</td><td>Lessons 14, 15</td><td>Missed questions from 12–13</td></tr>
+    <tr><td>4</td><td>Lessons 16, 17</td><td>Missed questions from 14–15</td></tr>
+    <tr><td>5</td><td>Lessons 18, 19</td><td>Missed questions from 16–17</td></tr>
+    <tr><td>6</td><td>—</td><td><a href="Previous%20Exams-20261031/Spring25_IntroToRL_MT2_Solutions.pdf">Spring 25 MT2</a>, timed (100 min), closed book, with only its equation sheet. Mark it against the solutions. Redo missed 18–19.</td></tr>
+    <tr><td>7</td><td>—</td><td><a href="Previous%20Exams-20261031/Fall19_IntroToRL_MT2_Solutions.pdf">Fall 19 MT2</a> Q1, Q2a–c, Q2f; <a href="Previous%20Exams-20261031/Spring21_IntroToRL_MT2_Solutions.pdf">Spring 21 MT2</a> Q1, Q2a/c–e, Q3; <a href="Previous%20Exams-20261031/Spring23_IntroToRL_MT2.pdf">Spring 23 MT2</a> Q1 T/F (skip the bandit items). Formula sheet. Sleep.</td></tr>
+  </tbody>
+</table></div>
+<p class="small muted">Skip in past MT2s (not in slides 5–8): eligibility traces / TD(λ) weight updates (Fall 19 Q2d–e), batch least squares and LSTD (Spring 21 Q2b, Q2f; Fall 19 MT3 Q1), bandits / UCB / regret bounds, TRPO / PPO / natural gradients, DPG, RLHF / LLMs (Spring 25 Q4).</p>
+
+<details class="mt1">
+<summary><h2 style="display:inline">Midterm 1 (done)</h2></summary>
 <p class="lede">Each lesson takes 10–15 minutes to read: a summary, the formulae, a worked example from the slides, and the catches that cost points. Then come 12–14 questions, from recall to exam-level computation.</p>
 
 <div class="box radar">
@@ -31,7 +81,7 @@
   <p><strong>Q1</strong> open-ended MDP modelling · <strong>Q2</strong> dynamic programming by hand (two sweeps of policy evaluation, two of value iteration, policy extraction, sometimes an exact linear solve) · <strong>Q3</strong> model-free prediction (first- vs every-visit MC, often on Q-values) plus a TD / SARSA / Q-learning update table. Spring 25 was closed book with an unlabelled equation sheet: see the <a href="reference/formula-sheet.html#equation-decoder">decoder</a>.</p>
 </div>
 
-<h2>Lessons</h2>
+<h3>Lessons</h3>
 <ol class="lesson-list">
   <li data-lesson="0001"><span class="n">1</span><a class="t" href="lessons/0001-mdp-formulation.html">Turning a problem into an MDP</a><span class="p"></span><span class="d">States, actions, model, rewards, Markov property, episodic/continuing, stationarity, DP vs RL, MC vs TD. Exam Q1.</span></li>
   <li data-lesson="0002"><span class="n">2</span><a class="t" href="lessons/0002-returns-and-values.html">Returns, discounting &amp; value functions</a><span class="p"></span><span class="d">\(G_t\), discounting, terminal vs continuing, \(v_\pi\) and \(q_\pi\), average reward.</span></li>
@@ -44,7 +94,7 @@
   <li data-lesson="0009"><span class="n">9</span><a class="t" href="lessons/0009-bonus-sarsa-q-learning.html">Bonus: SARSA &amp; Q-learning</a><span class="p"></span><span class="d">Beyond the slides, but every past MT1 had one of these update tables.</span></li>
 </ol>
 
-<h2>Seven-day plan</h2>
+<h3>Seven-day plan (MT1)</h3>
 <p>Two lessons a day, then past papers under exam conditions. Start each day by redoing the questions you got wrong the day before, <em>without</em> looking at the solutions first. Spaced retrieval is what makes it stick.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Day</th><th>New material</th><th>Review / practice</th></tr></thead>
@@ -60,16 +110,19 @@
 </table></div>
 <p class="small muted">Skip in past papers (not in the Fall 2026 slides): eligibility traces (Fall 19 Q2c–d), function approximation (Spring 23 Q4, Spring 25 Q4), REINFORCE (Spring 23 Q5).</p>
 
+</details>
+
 <h2>Reference</h2>
 <ul>
-  <li><a href="reference/formula-sheet.html">Formula sheet &amp; traps</a>: every equation, the reward-convention table, and the exam equation decoder.</li>
-  <li>Slides: <a href="1%20-%20Introduction.pdf">1 Introduction</a> · <a href="2%20-%20Markov%20Decision%20Processes.pdf">2 MDPs</a> · <a href="3%20-%20Bellman%20Equations%20and%20Dynamic%20Programming.pdf">3 Bellman &amp; DP</a> · <a href="4%20-%20Model-Free%20Prediction.pdf">4 Model-free prediction</a></li>
+  <li><a href="reference/formula-sheet-mt2.html">MT2 formula sheet &amp; traps</a>: every equation from slides 5–8, the target table, scores, convergence tables, a glossary and the Spring 25 equation-sheet decoder.</li>
+  <li><a href="reference/formula-sheet.html">MT1 formula sheet &amp; traps</a> and <a href="reference/last-minute.html">MT1 last-minute catches</a>.</li>
+  <li>Slides: <a href="1%20-%20Introduction.pdf">1 Introduction</a> · <a href="2%20-%20Markov%20Decision%20Processes.pdf">2 MDPs</a> · <a href="3%20-%20Bellman%20Equations%20and%20Dynamic%20Programming.pdf">3 Bellman &amp; DP</a> · <a href="4%20-%20Model-Free%20Prediction.pdf">4 Model-free prediction</a> · <a href="5%20-%20Model-Free%20Control.pdf">5 Model-free control</a> · <a href="6%20-%20Value%20Function%20Approximation.pdf">6 Function approximation</a> · <a href="7%20-%20Deep%20Q-Learning.pdf">7 Deep Q-learning</a> · <a href="8%20-%20Policy%20Gradients.pdf">8 Policy gradients</a></li>
   <li>Textbook: <a href="http://incompleteideas.net/book/RLbook2020.pdf">Sutton &amp; Barto, 2nd ed.</a> (PDF page = book page + 22)</li>
 </ul>
 
 <div class="box ask">
   <span class="label">Your teacher is one message away</span>
-  <p>Stuck on a question, unsure whether your modelling answer would get full marks, or want more practice on one topic? Ask Claude. It can grade your written answers, generate fresh problems, or put together a mixed mock exam.</p>
+  <p>Stuck on a question, unsure whether your design answer would get full marks, or want more practice on one topic? Ask Claude. It can grade your written answers, generate fresh problems, or put together a mixed mock exam.</p>
 </div>
 
 </main>

@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L16 · Maximization Bias &amp; Double DQN</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0016">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 16 of 19</p>
+  <h1>Maximization bias, Double Q-learning &amp; Double DQN</h1>
+  <p class="meta">≈ 11 min read · 14 questions · Slides 7 (Deep Q-Learning), slides 26–36 and 40–43</p>
+  <nav class="lesson-nav">
+    <a href="0015-dqn-replay-target-network.html">← Prev: DQN</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0017-policy-parametrization-score.html">Next: Policy parametrization &amp; scores →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p>Spring 23 MT2 T/F: “contextual bandits suffer the same max bias as Q-learning with function approximation” (F: a bandit target has no bootstrapped max). Spring 21 MT3 T/F: “max bias still exists in a deterministic problem” (T; both answers were accepted). Spring 21 MT3 Q2b's model answer was fitted Q-iteration <strong>plus Double Q</strong>, and design questions give credit for naming maximization bias. Building a Double DQN label next to a DQN label is a quick, fair computation.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>An optimistic estimate changes an earlier decision</h3>
+<p>S&amp;B Example 6.7 (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=21">slide 26</a>): at A, <em>right</em> ends with reward 0. <em>Left</em> gives 0 and leads to B, where every action ends with a reward of mean −0.1 and variance 1. So left is worse (−0.1 &lt; 0). But early on, ε-greedy Q-learning goes left most of the time: the plot peaks above 90% left before slowly falling, while Double Q-learning stays near the 5% optimum. The cause:</p>
+\[\mathbb E\big[\max_aQ(a)\big]\ \ge\ \max_a\mathbb E\big[Q(a)\big].\]
+
+<h3>Two actions worth zero</h3>
+<p>(<a href="../7%20-%20Deep%20Q-Learning.pdf#page=22">slide 27</a>) Both true values are 0; each estimate is independently +1 or −1. The four cases have maxima −1, +1, +1, +1. <strong>Each estimate averages 0, but the maximum averages +0.5.</strong> In Example 6.7, this excess enters A's target through \(\max_aQ(B,a)\): B's noisy estimates make left look positive.</p>
+
+<h3>Maximization bias, in general</h3>
+<p>(<a href="../7%20-%20Deep%20Q-Learning.pdf#page=24">slide 29</a>) Taking the largest of several noisy estimates is biased upward. The max picks the overestimated action, and <strong>bootstrapping passes the excess to earlier states</strong>. It affects tabular methods <em>and</em> function approximation, but FA suffers more: besides approximation error, the network predicts values for unseen (out-of-distribution) pairs, and the max can select them. Left uncorrected, uneven overestimates distort which actions look best: worse policies on Atari, slower learning of the right action in Example 6.7. On Atari (van Hasselt, Guez &amp; Silver 2016, <a href="../7%20-%20Deep%20Q-Learning.pdf#page=23">slide 28</a>), DQN's predicted values end far above the discounted return its trained agent actually achieves; Double DQN's are much closer.</p>
+
+<h3>Who chose the action inside the max?</h3>
+<p>In \(U_j=r_j+\gamma\max_a\hat q(s'_j,a,\mathbf w^-)\) the <em>same row</em> of target outputs both <strong>selects</strong> the largest entry and <strong>evaluates</strong> it (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=25">slide 30</a>). If noise made an entry large, it is chosen <em>because</em> it is large, and then reported at that inflated value.</p>
+
+<h3>Double Q-learning: two estimates, two jobs</h3>
+<p>(<a href="../7%20-%20Deep%20Q-Learning.pdf#page=26">slide 31</a>) Keep two tables \(Q_1\), \(Q_2\). A fair coin picks which to update. To update \(Q_1\): select the successor action with \(Q_1\), read its value from \(Q_2\):</p>
+\[Q_1(s,a)\leftarrow Q_1(s,a)+\alpha\Big[r+\gamma\,Q_2\big(s',\arg\max_aQ_1(s',a)\big)-Q_1(s,a)\Big],\]
+<p>and swap roles for \(Q_2\). In the ±1 example, if a second, <em>independent</em> set of estimates gives the value of whichever action the first set chose, the reported value averages <strong>0</strong>. Act ε-greedily with \(Q_1+Q_2\).</p>
+
+<h3>Double DQN: reuse the target network</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>Double Q-learning (tables)</th><th>Double DQN (networks)</th></tr></thead>
+  <tbody>
+    <tr><td>Two estimates</td><td>\(Q_1\), \(Q_2\), both learned</td><td>online w (learned), target \(\mathbf w^-\) (a copy)</td></tr>
+    <tr><td>Updated each step</td><td>one table, picked by a coin</td><td>the online network only</td></tr>
+    <tr><td>Selects the successor action</td><td>the table being updated</td><td>the online network</td></tr>
+    <tr><td>Evaluates it</td><td>the other table</td><td>the target network</td></tr>
+    <tr><td>Second estimate changes by</td><td>its own updates</td><td>copying or averaging w</td></tr>
+    <tr><td>Acts with</td><td>\(Q_1+Q_2\) (ε-greedy)</td><td>the online network (ε-greedy)</td></tr>
+  </tbody>
+  <caption>Slide 32: \(Q_1\) ↔ online network, \(Q_2\) ↔ target network.</caption>
+</table></div>
+\[\text{DQN: }U_j=r_j+\gamma\max_a\hat q(s'_j,a,\mathbf w^-)\]
+  \[\text{Double DQN: }U_j=r_j+\gamma\,\hat q\big(s'_j,\arg\max_a\hat q(s'_j,a,\mathbf w),\mathbf w^-\big)\]
+<p>True termination: \(U_j=r_j\) for both. In code it is a one-line change: <code>Uj ← rj + γ·Qw'(s'j, argmax_a' Qw(s'j,a'))</code> (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=29">slide 36</a>). The online and target networks aren't fully independent (one is a lagged copy of the other), but they're different enough to reduce the bias a lot.</p>
+
+<h3>Diagnostics and what comes next</h3>
+<p>To test overestimation directly, compare predicted values with the discounted returns actually obtained from the same states by the same policy (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=33">slide 40</a>). To check a Double DQN switch is really on, use a non-terminal row where the online choice's target value is <em>below</em> the target max; the two labels must differ (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=34">slide 41</a>). DQN needs a max over a list of actions; with continuous actions (steering angle, torque) finding the best action is an optimization problem at every step, which motivates parameterizing the policy directly: deck 8 (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=35">slide 42</a>).</p>
+<p><strong>Other Q-learning extensions</strong>, one line each (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=36">slide 43</a>): <em>n-step</em> targets propagate rewards faster; <em>prioritized replay</em> samples by TD error (needs a correction for non-uniform sampling); <em>dueling</em> networks split a state-value head and an advantage head; <em>noisy nets</em> replace ε-greedy with learnable weight noise; <em>distributional RL (C51)</em> predicts the return distribution; <em>Rainbow</em> combines them all.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+<div class="formula">
+  <span class="label">Bias of the max</span>
+  \[\mathbb E[\max_aQ(a)]\ge\max_a\mathbb E[Q(a)]\]
+  <p class="note">Two ±1 estimates of 0: E[max] = 0.5. <a href="../reference/formula-sheet-mt2.html#double">Formula sheet →</a></p>
+</div>
+<div class="formula">
+  <span class="label">Double Q-learning (update \(Q_1\); swap roles for \(Q_2\))</span>
+  \[Q_1(s,a)\leftarrow Q_1(s,a)+\alpha\big[r+\gamma Q_2(s',\arg\max_aQ_1(s',a))-Q_1(s,a)\big]\]
+</div>
+<div class="formula">
+  <span class="label">Double DQN label</span>
+  \[U_j=r_j+\gamma\,\hat q\big(s'_j,\ \underbrace{\arg\max_a\hat q(s'_j,a,\mathbf w)}_{\text{online selects}},\ \underbrace{\mathbf w^-}_{\text{target evaluates}}\big)\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: patch the labels (slides 35–36)</h2>
+<p>γ = 0.9, three actions.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>r, termination</th><th>Online at \(s'\)</th><th>Target at \(s'\)</th><th>DQN label</th><th>Double DQN label</th></tr></thead>
+  <tbody>
+    <tr><td>0, continuing</td><td>(1.0, <strong>2.0</strong>, 1.5)</td><td>(1.2, 1.4, <strong>1.8</strong>)</td><td>\(0.9\times1.8=1.62\) (3rd)</td><td>online picks 2nd → \(0.9\times1.4=1.26\)</td></tr>
+    <tr><td>+1, continuing</td><td>(<strong>0.5</strong>, 0.2, 0.1)</td><td>(<strong>0.9</strong>, 0.3, 0.4)</td><td>\(1+0.9(0.9)=1.81\)</td><td>online picks 1st → 1.81</td></tr>
+    <tr><td>−1, terminal</td><td>(3, 1, 2)</td><td>(2, 5, 1)</td><td>−1</td><td>−1</td></tr>
+  </tbody>
+</table></div>
+<p>Steps: (1) start the labels as a copy of the rewards; (2) on non-terminal rows take the <em>online</em> argmax, read that column from the <em>target</em> outputs, add γ times it; (3) detach the labels; the loss is unchanged. Row 2 shows the labels agree when both networks prefer the same action. Row 1 is the useful test row for the bug check above.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe</h2>
+<ol>
+  <li>Terminal? Label = r. Stop.</li>
+  <li>DQN: max of the <em>target</em> row.</li>
+  <li>Double DQN: argmax of the <em>online</em> row → that entry of the <em>target</em> row.</li>
+  <li>Tabular Double Q: argmax of the table being updated → value from the other table.</li>
+  <li>Concept answers: “max of noisy estimates is biased up; bootstrapping propagates it; decouple selection from evaluation.”</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Each estimate can be unbiased while their max is biased.</strong> The bias comes from the max, not the estimates.</li>
+  <li><strong>It hits tabular Q-learning too</strong> (Example 6.7), and FA worse (out-of-distribution pairs).</li>
+  <li><strong>Double DQN: online selects, target evaluates.</strong> Swapping the roles gives back ordinary DQN behaviour.</li>
+  <li><strong>Double DQN updates only the online network</strong>; the target still changes by copy/Polyak.</li>
+  <li><strong>Tabular Double Q updates one table per step</strong> (coin flip) and acts with \(Q_1+Q_2\).</li>
+  <li><strong>Labels agree</strong> when the online argmax is also the target argmax, and on terminal rows.</li>
+  <li><strong>Polyak averaging doesn't fix maximization bias</strong>; it slows target motion.</li>
+  <li><strong>A bandit has no bootstrapped max</strong>, so no maximization bias propagates through its targets.</li>
+  <li><strong>DQN can't handle continuous actions directly</strong>: the max becomes an optimization problem.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../7%20-%20Deep%20Q-Learning.pdf#page=21">Slides 7, slides 26–36, 40–43</a> (PDF pages 21–29, 33–36). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=156">§6.7 Maximization Bias and Double Learning</a> (p. 134, Example 6.7). Paper: <a href="https://arxiv.org/abs/1509.06461">van Hasselt, Guez &amp; Silver 2016</a> <span class="src" title="van Hasselt, Guez &amp; Silver 2016, Deep RL with Double Q-learning, AAAI">🌐</span>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for five random (online, target, reward, done) rows. Write both labels for each, then ask which row tests a broken Double DQN switch.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Maximization bias is:</p></div>
+  <ol class="opts">
+    <li data-key="a">a downward bias caused by large learning rates in targets</li>
+    <li data-key="b">the bias of ε-greedy toward the action that is greedy</li>
+    <li data-key="c">an upward bias from taking the max of noisy estimates</li>
+    <li data-key="d">the bias of MC returns toward states visited most often</li>
+  </ol>
+  <div class="solution"><p>\(\mathbb E[\max Q]\ge\max\mathbb E[Q]\): the max tends to select whichever estimate happened to be too high (slide 29).</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Extend slide 27: <strong>three</strong> actions, all worth 0, each estimate independently ±1 with probability ½. What is \(\mathbb E[\max]\)?</p></div>
+  <div class="answers"><label>E[max] = <input data-answer="0.75"></label></div>
+  <div class="solution"><p>The max is −1 only if all three are −1 (probability 1/8); otherwise +1. \(\mathbb E=-\tfrac18+\tfrac78=0.75\). More actions → more bias (two actions gave 0.5).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In Example 6.7, why does Q-learning prefer <em>left</em> at A early on, although right is better?</p></div>
+  <ol class="opts">
+    <li data-key="a">the max over B's noisy estimates is positive, inflating left's target</li>
+    <li data-key="b">left has a higher immediate reward than right at state A</li>
+    <li data-key="c">ε-greedy exploration always happens to pick left first in this task</li>
+    <li data-key="d">the rewards in B have positive mean, so left is optimal</li>
+  </ol>
+  <div class="solution"><p>B's rewards have mean −0.1 but variance 1. With several actions, some estimates are positive by chance, and \(\max_aQ(B,a)\) picks them, so \(Q(A,\text{left})\) looks better than right's 0.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Why does function approximation suffer <em>more</em> from maximization bias than tabular Q-learning?</p></div>
+  <ol class="opts">
+    <li data-key="a">networks always use larger discount factors than tables do here</li>
+    <li data-key="b">tables never bootstrap, so the bias cannot propagate through them</li>
+    <li data-key="c">networks only output values for actions they have already tried</li>
+    <li data-key="d">networks output values for unseen pairs, which max can select</li>
+  </ol>
+  <div class="solution"><p>Slide 29: besides approximation error, the network predicts values for out-of-distribution pairs, and the max can pick those up. Tabular Q-learning also bootstraps (b), and networks output values for every action (c).</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Tabular Double Q-learning, the coin picks \(Q_1\). \(Q_1(s,a)=1\), r = 0, γ = 1, α = 0.5. At s′: \(Q_1=(3,1)\), \(Q_2=(0.5,2)\). New \(Q_1(s,a)\)? And what would ordinary Q-learning on \(Q_1\) alone give?</p></div>
+  <div class="answers">
+    <label>Double Q = <input data-answer="0.75"></label>
+    <label>Q-learning = <input data-answer="2"></label>
+  </div>
+  <div class="solution"><p>Double: \(Q_1\) selects action 1 (3), \(Q_2\) evaluates it: 0.5. \(U=0.5\), \(1+0.5(0.5-1)=0.75\). Q-learning: \(U=\max Q_1=3\), \(1+0.5(2)=2\).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>γ = 0.9, r = 0.5, non-terminal. Online outputs at s′: (2, 4, 1). Target outputs at s′: (3, 1, 2). Give the DQN and Double DQN labels.</p></div>
+  <div class="answers">
+    <label>DQN = <input data-answer="3.2"></label>
+    <label>Double DQN = <input data-answer="1.4"></label>
+  </div>
+  <div class="solution"><p>DQN: \(0.5+0.9\max(3,1,2)=3.2\). Double DQN: online argmax = 2nd action; target value 1: \(0.5+0.9(1)=1.4\).</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>γ = 0.5, r = −0.2, non-terminal. Online (0.2, 0.9, 0.1); target (0.5, 1.5, 0.3). Give both labels. Then: the same numbers, but the row is terminal.</p></div>
+  <div class="answers">
+    <label>DQN = <input data-answer="0.55"></label>
+    <label>Double DQN = <input data-answer="0.55"></label>
+    <label>terminal (both) = <input data-answer="-0.2"></label>
+  </div>
+  <div class="solution"><p>Both networks prefer the 2nd action: \(-0.2+0.5(1.5)=0.55\) either way. Terminal: \(U=r=-0.2\).</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In Double DQN, which network selects the successor action and which evaluates it?</p></div>
+  <ol class="opts">
+    <li data-key="a">the target network selects; the online network evaluates</li>
+    <li data-key="b">the online network selects; the target network evaluates</li>
+    <li data-key="c">the target network both selects and evaluates it</li>
+    <li data-key="d">a coin decides which network does each job</li>
+  </ol>
+  <div class="solution"><p>\(\hat q(s',\arg\max_a\hat q(s',a,\mathbf w),\mathbf w^-)\). (c) is ordinary DQN. The coin (d) belongs to tabular Double Q-learning, choosing which table to update.</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag def">Definition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In tabular Double Q-learning, the agent acts ε-greedily with respect to:</p></div>
+  <ol class="opts">
+    <li data-key="a">only the table updated on the previous step</li>
+    <li data-key="b">the target network copy of the second table</li>
+    <li data-key="c">the sum of the two learned tables, \(Q_1+Q_2\)</li>
+    <li data-key="d">whichever one table has the larger current max</li>
+  </ol>
+  <div class="solution"><p>Slide 32's table: “Acts with \(Q_1+Q_2\) (ε-greedy)”. Double DQN acts with the online network.</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>You suspect your Double DQN flag does nothing. Design a single test row (with numbers) whose labels must differ, and a control row.</p></div>
+  <div class="solution"><p>Test: a non-terminal row where the online argmax differs from the target argmax, e.g. online (1, 2, 1.5), target (1.2, 1.4, 1.8), r = 0, γ = 0.9: DQN 1.62, Double 1.26. If your code gives 1.62 with the flag on, the switch is broken. Control: a terminal row; both labels must equal r (slide 41).</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>A dueling network (slide 43):</p></div>
+  <ol class="opts">
+    <li data-key="a">has a state-value head and an advantage head per action</li>
+    <li data-key="b">trains two agents against each other in a competitive game</li>
+    <li data-key="c">keeps two target networks and then averages their two labels</li>
+    <li data-key="d">samples stored transitions in proportion to their own TD errors</li>
+  </ol>
+  <div class="solution"><p>One head for the state value, one for each action's advantage (q − v). The value learns from every transition; the advantages capture only differences between actions. (d) is prioritized replay.</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Why does prioritized replay need a correction?</p></div>
+  <ol class="opts">
+    <li data-key="a">large TD errors make the target network copy too often</li>
+    <li data-key="b">prioritized samples break the terminal mask used in the labels</li>
+    <li data-key="c">it doubles the buffer size and drops the recent data</li>
+    <li data-key="d">non-uniform sampling changes the distribution that the loss averages over</li>
+  </ol>
+  <div class="solution"><p>The loss is supposed to average over the buffer uniformly; sampling high-TD-error transitions more often skews that average, so a weighting correction is needed (slide 43).</p></div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Why can't DQN directly control a pendulum with a continuous torque, and what does deck 8 do instead?</p></div>
+  <div class="solution"><p>DQN outputs one value per action and takes a max over that list, both for acting and in the target. With continuous torques there's no list: finding \(\arg\max_a\hat q(s,a)\) becomes an optimization problem at every step (slide 42). Deck 8 parameterizes the policy directly, e.g. a Gaussian over torques, and follows the gradient of performance.</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span><span class="src" title="Contextual bandits are not in slides 5–8 (bandits come later); Spring 23 MT2 Q1 and Spring 21 MT3 Q1 T/F">🌐</span></div>
+  <div class="q-text"><p>T/F with justification (Spring 21 MT3 / Spring 23 MT2 style): (a) “Maximization bias still exists in a problem with deterministic transitions and rewards.” (b) “Contextual bandits suffer the same max bias as Q-learning with function approximation.”</p></div>
+  <div class="solution">
+    <p><strong>(a) True</strong> (official answer, though both were accepted with good arguments): the bias needs noisy <em>estimates</em>, not noisy environments. Early in learning, or with function approximation error, estimates are noisy even if the MDP is deterministic.</p>
+    <p><strong>(b) False:</strong> a contextual bandit's target is just the observed reward. There is no bootstrapped \(\max_{a'}Q(s',a')\) in the target, so no overestimation is propagated (acting greedily on noisy estimates is a separate issue).</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0015-dqn-replay-target-network.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0017-policy-parametrization-score.html">Next: Policy parametrization &amp; scores →</a>
+</nav>
+
+</main>
+</body>
+</html>

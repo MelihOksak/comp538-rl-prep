@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L11 · SARSA, Q-learning, Expected SARSA</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0011">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 11 of 19</p>
+  <h1>SARSA, Q-learning &amp; Expected SARSA: three targets</h1>
+  <p class="meta">≈ 12 min read · 14 questions · Slides 5 (Model-Free Control), slides 14–24</p>
+  <nav class="lesson-nav">
+    <a href="0010-mc-control-epsilon-greedy.html">← Prev: MC control &amp; ε-greedy</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0012-convergence-cliff-regret.html">Next: Convergence, cliff walking &amp; regret →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>Fall 19 MT2 Q1 (45 pts):</strong> a Q-learning table over two episodes, three states, two actions. <strong>Spring 21 MT2 Q1 (23 pts):</strong> write the SARSA and Q-learning rules, compare each with TD Q-value prediction, and say which can learn the optimal policy from a totally random policy. Every MT1 also had one of these tables. You've seen the mechanics in <a href="0009-bonus-sarsa-q-learning.html">lesson 9</a>; this lesson adds the slides' framing: behaviour vs target policy, the loops, and Expected SARSA.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>SARSA: sample the Bellman expectation equation</h3>
+<p>For a fixed π the action-value Bellman equation is \(q^\pi(s,a)=\mathbb E_\pi[R_{t+1}+\gamma q^\pi(S_{t+1},A_{t+1})\mid S_t=s,A_t=a]\). Observe one transition, choose the next action with π, and plug in current estimates (<a href="../5%20-%20Model-Free%20Control.pdf#page=13">slide 14</a>):</p>
+\[U_t=R_{t+1}+\gamma Q(S_{t+1},A_{t+1})\]
+  \[Q(S_t,A_t)\leftarrow Q(S_t,A_t)+\alpha\,[U_t-Q(S_t,A_t)].\]
+<p>The quintuple \((S_t,A_t,R_{t+1},S_{t+1},A_{t+1})\) gives the name. Terminal next state: \(U_t=R_{t+1}\), and no next action is needed.</p>
+
+<h3>The SARSA loop: choose first, then execute what you chose</h3>
+<p>(<a href="../5%20-%20Model-Free%20Control.pdf#page=14">slide 15</a>) Observe \(S_0\), choose \(A_0\) ε-greedily. Then repeat: execute \(A_t\), observe \(R_{t+1},S_{t+1}\); if not terminal, <strong>choose</strong> \(A_{t+1}\) ε-greedily from Q and form the target; update; then <strong>execute that already-selected \(A_{t+1}\)</strong>. Where are exploration and improvement? Both live in the ε-greedy choice: it is greedy w.r.t. the latest Q (improvement), with probability ε of something else (exploration). There is no separate improvement step.</p>
+
+<h3>Longer targets (just a connection)</h3>
+<p>One-step SARSA only credits the <em>last</em> action of an episode whose only reward is at the goal (when Q starts at 0). A 10-step target or a λ-mixture also credits earlier actions: the same idea as deck 4's n-step and λ-returns, with Q in place of V. <strong>The algorithms are skipped</strong> (<a href="../5%20-%20Model-Free%20Control.pdf#page=15">slide 16</a>); n-step Sarsa is S&amp;B §7.2 <span class="src" title="Sutton &amp; Barto §7.2 n-step Sarsa, p. 145, and §12.7 Sarsa(λ), p. 303">📖</span>.</p>
+
+<h3>Q-learning: sample Q-value iteration</h3>
+<p>Q-value iteration needs the model: \(Q_{k+1}(s,a)\leftarrow\mathcal R(s,a)+\gamma\sum_{s'}\mathcal T(s,a,s')\max_{a'}Q_k(s',a')\). Replace the expectation by one sampled transition (<a href="../5%20-%20Model-Free%20Control.pdf#page=16">slide 17</a>):</p>
+\[U_t=R_{t+1}+\gamma\max_{a}Q(S_{t+1},a).\]
+<p>“Act exploratorily; compute a greedy continuation in the target.” Q-learning <strong>still needs an acting policy</strong>: it chooses and executes \(A_t\) ε-greedily, and after the update it chooses the next <em>behaviour</em> action afresh. <strong>The action used in the max need not be the action executed next</strong> (<a href="../5%20-%20Model-Free%20Control.pdf#page=17">slide 18</a>).</p>
+
+<h3>Behaviour and target policies</h3>
+<p>The <strong>behaviour policy</strong> \(b\) generates the actions in the data. The <strong>target policy</strong> π is the continuation the update is learning about (<a href="../5%20-%20Model-Free%20Control.pdf#page=18">slide 19</a>).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th>Behaviour</th><th>Continuation in the target</th><th>Type</th></tr></thead>
+  <tbody>
+    <tr><td>SARSA</td><td>ε-greedy</td><td>The same acting policy: the sampled next action</td><td>On-policy</td></tr>
+    <tr><td>Q-learning</td><td>ε-greedy</td><td>Greedy: the max next-action value</td><td>Off-policy</td></tr>
+  </tbody>
+</table></div>
+<p>On-policy learns the values of the policy it is following. Off-policy learns about the greedy policy from ε-greedy data. More general off-policy learning needs corrections, which the slides defer (the book's tool is importance sampling <span class="src" title="Sutton &amp; Barto §5.5, p. 103">📖</span>).</p>
+
+<h3>Expected SARSA: average instead of sample</h3>
+<p>Instead of the sampled \(Q(S_{t+1},A_{t+1})\), use its expectation under π (<a href="../5%20-%20Model-Free%20Control.pdf#page=23">slide 24</a>):</p>
+\[U_t=R_{t+1}+\gamma\sum_a\pi(a\mid S_{t+1})\,Q(S_{t+1},a).\]
+<p>It removes the randomness of choosing \(A_{t+1}\). <strong>With a greedy π it is exactly Q-learning.</strong> So the three targets are sample (SARSA), average (Expected SARSA) and maximum (Q-learning).</p>
+
+<h3>What each update is trying to learn</h3>
+<p>(<a href="../5%20-%20Model-Free%20Control.pdf#page=21">slide 22</a>) MC control: target \(G_t\), the episode's collecting policy; a complete return. SARSA: sampled action-value evaluation plus improvement, for the behaviour policy. Q-learning: a sampled <em>optimality</em> backup, aiming at \(q^*\) while exploring.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Shared update, three targets</span>
+  \[Q(S_t,A_t)\leftarrow Q(S_t,A_t)+\alpha\,[U_t-Q(S_t,A_t)]\]
+  \[U^{\text{SARSA}}_t=R_{t+1}+\gamma Q(S_{t+1},A_{t+1})\]
+  \[U^{\text{Exp}}_t=R_{t+1}+\gamma\sum_a\pi(a\mid S_{t+1})Q(S_{t+1},a)\]
+  \[U^{\text{QL}}_t=R_{t+1}+\gamma\max_aQ(S_{t+1},a)\]
+  <p class="note">Terminal \(S_{t+1}\): \(U_t=R_{t+1}\) for all three. <a href="../reference/formula-sheet-mt2.html#sarsa-ql">Formula sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">TD Q-value prediction (Spring 21's “TDQ”)</span>
+  \[Q(s,a)\leftarrow Q(s,a)+\alpha\,[r+\gamma Q(s',a')-Q(s,a)],\quad a'\sim\pi_{\text{fixed}}\]
+  <p class="note">Same arithmetic as SARSA. The difference is purpose: prediction of a fixed policy vs control with an improving, exploring policy.</p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: one transition, three targets (slides 20–21, 24)</h2>
+
+<p><strong>Part 1.</strong> γ = 0.5, α = 0.5, \(Q((1,1),\text{right})=0.1\). At (1,2): right 0.8, up 0.2, down 0.1, left 0. Observed: (1,1), right, −0.04, (1,2). The next ε-greedy action is <em>up</em> (an exploratory pick).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>SARSA</th><th>Q-learning</th></tr></thead>
+  <tbody>
+    <tr><td>Continuation</td><td>\(Q((1,2),\text{up})=0.2\)</td><td>\(\max_aQ((1,2),a)=0.8\)</td></tr>
+    <tr><td>\(U_t\)</td><td>\(-0.04+0.5(0.2)=0.06\)</td><td>\(-0.04+0.5(0.8)=0.36\)</td></tr>
+    <tr><td>New \(Q((1,1),\text{right})\)</td><td>\(0.1+0.5(0.06-0.1)=\mathbf{0.08}\)</td><td>\(0.1+0.5(0.36-0.1)=\mathbf{0.23}\)</td></tr>
+  </tbody>
+  <caption>Same snapshot, same reward, same next state; only the continuation differs. If the next action had been right (greedy), both would give 0.23.</caption>
+</table></div>
+<p>Separate goal transition, (1,2), right, +1, goal: both targets are <strong>1</strong>, with zero continuation.</p>
+
+<p><strong>Part 2.</strong> Reward 0, γ = 0.5. Next-state values 5 (greedy), 2, 1, 0; ε = 0.1 with four actions, and the agent chose the action worth 2.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th>Next-action value used</th><th class="num">Target</th></tr></thead>
+  <tbody>
+    <tr><td>SARSA</td><td>The sample: 2</td><td class="num">\(0.5\times2=1\)</td></tr>
+    <tr><td>Expected SARSA</td><td>\(0.925(5)+0.025(2+1+0)=4.7\)</td><td class="num">\(0.5\times4.7=2.35\)</td></tr>
+    <tr><td>Q-learning</td><td>The max: 5</td><td class="num">\(0.5\times5=2.5\)</td></tr>
+  </tbody>
+</table></div>
+<p>Expected SARSA sits between, close to Q-learning because ε is small: as ε → 0 its target → the max.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe (update tables)</h2>
+<ol>
+  <li>Write the initial table. Process transitions <strong>in time order</strong>, always reading the <em>current</em> table (values changed earlier in the same episode count).</li>
+  <li>For each step write: next state, the continuation (SARSA: the next action from the episode; Q-learning: “max = … at action …”), target \(U\), then \(Q+\alpha(U-Q)\).</li>
+  <li>Last step of an episode: \(U=R\).</li>
+  <li>Carry the table into the next episode (it is not reset).</li>
+  <li>Show every intermediate number: past solutions give partial credit per line.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>SARSA's next action is the one chosen by the behaviour policy</strong>, exploratory or not. Never a max.</li>
+  <li><strong>SARSA executes the same \(A_{t+1}\) it put in the target.</strong> Drawing a fresh action to execute breaks on-policy learning (lesson 12's debug slide).</li>
+  <li><strong>Q-learning still acts ε-greedily.</strong> The greedy action in the max is only in the target.</li>
+  <li><strong>Targets agree</strong> when the next action is greedy w.r.t. the current table, or the next state is terminal.</li>
+  <li><strong>Read the current table</strong>, including entries updated a moment ago (Fall 19 E2: \(Q(B,x)\) uses the just-updated \(Q(A,x)=0.87\)).</li>
+  <li><strong>The max ranges over all actions in \(S_{t+1}\)</strong>, including never-tried ones at their initial values.</li>
+  <li><strong>Expected SARSA's ε-greedy weights include the ε/|𝒜| share for the greedy action</strong> (0.925, not 0.9).</li>
+  <li><strong>Same rule ≠ same method.</strong> TDQ and SARSA have identical updates; one predicts a fixed policy, the other controls.</li>
+  <li><strong>Only an off-policy method learns \(q^*\) from someone else's (e.g. random) behaviour.</strong></li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../5%20-%20Model-Free%20Control.pdf#page=13">Slides 5, slides 14–24</a> (PDF pages 13–23). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=151">§6.4 Sarsa</a> (p. 129), <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=153">§6.5 Q-learning</a> (p. 131), <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=155">§6.6 Expected Sarsa</a> (p. 133). Past paper: <a href="../Previous%20Exams-20261031/Fall19_IntroToRL_MT2_Solutions.pdf">Fall 19 MT2</a> Q1.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for a two-episode table with three states. Do it once with SARSA and once with Q-learning, and have Claude mark every line.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format. Numbers accept decimals or fractions.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In the SARSA target \(R_{t+1}+\gamma Q(S_{t+1},A_{t+1})\), \(A_{t+1}\) is:</p></div>
+  <ol class="opts">
+    <li data-key="a">the action with the largest current value in \(S_{t+1}\)</li>
+    <li data-key="b">the action the ε-greedy policy selected to execute next</li>
+    <li data-key="c">a fresh action drawn uniformly at random from \(\mathcal A(S_{t+1})\)</li>
+    <li data-key="d">the action that was executed at the previous step</li>
+  </ol>
+  <div class="solution"><p>SARSA chooses \(A_{t+1}\) from its acting (ε-greedy) policy, uses it in the target, then executes it. (a) is Q-learning's continuation. (c) is only the exploratory branch.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same snapshot as the worked example (γ = 0.5, α = 0.5, \(Q((1,1),\text{right})=0.1\); at (1,2): right 0.8, up 0.2, down 0.1, left 0). Observed (1,1), right, −0.04, (1,2), but now the next ε-greedy action is <em>down</em>. Give the updated \(Q((1,1),\text{right})\) for each method.</p></div>
+  <div class="answers">
+    <label>SARSA = <input data-answer="0.055"></label>
+    <label>Q-learning = <input data-answer="0.23"></label>
+  </div>
+  <div class="solution"><p>SARSA: \(U=-0.04+0.5(0.1)=0.01\); \(0.1+0.5(0.01-0.1)=0.055\). Q-learning ignores the chosen action: \(U=-0.04+0.5(0.8)=0.36\); \(0.1+0.5(0.26)=0.23\).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Terminal case: \(Q((1,2),\text{right})=0.8\), α = 0.5, γ = 0.5. Observed (1,2), right, +1, goal. New value under SARSA and under Q-learning?</p></div>
+  <div class="answers">
+    <label>SARSA = <input data-answer="0.9"></label>
+    <label>Q-learning = <input data-answer="0.9"></label>
+  </div>
+  <div class="solution"><p>Both targets are just \(R=1\) (zero continuation). \(0.8+0.5(1-0.8)=0.9\) for both.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Q-learning is <em>off-policy</em> because:</p></div>
+  <ol class="opts">
+    <li data-key="a">it does not need any policy to choose its actions</li>
+    <li data-key="b">it updates only at the end of each complete episode</li>
+    <li data-key="c">it uses a learned model to compute its expected target</li>
+    <li data-key="d">its target follows the greedy policy, not the behaviour policy</li>
+  </ol>
+  <div class="solution"><p>Behaviour is ε-greedy; the continuation in the target is greedy (the max). Target ≠ behaviour → off-policy. It still needs an acting policy (a, slide 18). (b) is MC. (c) is DP.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Reward 1, γ = 0.5. Next-state values (4, 2, 0, −2), the first is greedy. ε-greedy with ε = 0.2 over these four actions; the agent sampled the action worth 0. Give the three targets.</p></div>
+  <div class="answers">
+    <label>SARSA = <input data-answer="1"></label>
+    <label>Expected SARSA = <input data-answer="2.7"></label>
+    <label>Q-learning = <input data-answer="3"></label>
+  </div>
+  <div class="solution"><p>Probabilities: greedy \(0.8+0.05=0.85\), others 0.05. SARSA: \(1+0.5(0)=1\). Expected: \(0.85(4)+0.05(2+0-2)=3.4\) → \(1+0.5(3.4)=2.7\). Q-learning: \(1+0.5(4)=3\).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>When are the SARSA and Q-learning targets guaranteed to be equal for the same transition?</p></div>
+  <ol class="opts">
+    <li data-key="a">the next action is currently greedy, or the next state is terminal</li>
+    <li data-key="b">the step size α equals one, or the discount γ equals one</li>
+    <li data-key="c">the reward is zero, or every Q-value has been initialised at zero</li>
+    <li data-key="d">ε is very small, or the episode has already lasted several steps</li>
+  </ol>
+  <div class="solution"><p>The targets differ only in the continuation: \(Q(S',A')\) vs \(\max_aQ(S',a)\). They match when \(A'\) is a maximiser, or when there is no continuation (terminal). All-zero initialisation stops working once one entry changes.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><strong>Fall 19 MT2 Q1, episode 1.</strong> States A, B, C; actions x, y; γ = 0.5, α = 0.2, terminal value 0. Initial Q: A: x 0.5, y 0.6 · B: x 0, y 1 · C: x 1, y 0.5. Episode (s, a, r): (A,x,+1) → (B,x,−1) → (B,y,+1) → (C,x,0) → (C,y,+3) → terminal. Apply <strong>Q-learning</strong> and give the five updated values.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Pair</th><th>New Q</th></tr></thead>
+    <tbody>
+      <tr><td>(A,x)</td><td><input data-answer="0.7"></td></tr>
+      <tr><td>(B,x)</td><td><input data-answer="-0.1"></td></tr>
+      <tr><td>(B,y)</td><td><input data-answer="1.1"></td></tr>
+      <tr><td>(C,x)</td><td><input data-answer="0.9"></td></tr>
+      <tr><td>(C,y)</td><td><input data-answer="1"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>(A,x): \(\max_aQ(B,a)=1\) (y). \(0.5+0.2(1+0.5-0.5)=0.7\).</p>
+    <p>(B,x): next is B again, max = 1 (y). \(0+0.2(-1+0.5-0)=-0.1\).</p>
+    <p>(B,y): \(\max_aQ(C,a)=1\) (x). \(1+0.2(1+0.5-1)=1.1\).</p>
+    <p>(C,x): next is C, max = 1 (x, itself, still 1 before this update). \(1+0.2(0+0.5-1)=0.9\).</p>
+    <p>(C,y): terminal. \(0.5+0.2(3-0.5)=1.0\).</p>
+    <p>Episode 2 continues from this table and ends with A: 0.87, 0.58 · B: −0.193, 1.1 · C: 0.9, 1.4 (the official solution).</p>
+  </div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Same initial table and episode as Q7, but apply <strong>SARSA</strong>. Which two entries end up different from Q-learning's, and what are their SARSA values?</p></div>
+  <div class="answers">
+    <label>\(Q(A,x)\) = <input data-answer="0.6"></label>
+    <label>\(Q(C,x)\) = <input data-answer="0.85"></label>
+  </div>
+  <div class="solution">
+    <p>(A,x): next action taken is x in B, \(Q(B,x)=0\): \(0.5+0.2(1+0-0.5)=0.6\) (Q-learning used max 1).</p>
+    <p>(B,x): next action y, \(Q(B,y)=1\) = the max anyway → −0.1, same.</p>
+    <p>(B,y): next action x in C, \(Q(C,x)=1\) = the max → 1.1, same.</p>
+    <p>(C,x): next action y, \(Q(C,y)=0.5\): \(1+0.2(0+0.25-1)=0.85\) (Q-learning used max 1 → 0.9).</p>
+    <p>(C,y): terminal → 1.0, same.</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p><strong>Spring 21 MT2 Q1c–d (16 pts).</strong> “TDQ” is TD Q-value prediction: \(Q\leftarrow Q+\alpha(r+\gamma Q(s',a')-Q)\) for a fixed policy. (c) How do SARSA and TDQ differ? (d) How do Q-learning and TDQ differ?</p></div>
+  <div class="solution">
+    <p><strong>(c)</strong> The update rule is identical. TDQ is <em>prediction</em>: it evaluates a fixed policy and doesn't change it. SARSA is <em>control</em>: its policy is ε-greedy w.r.t. the current Q, so the policy improves as Q changes, and it explores.</p>
+    <p><strong>(d)</strong> Q-learning is control, not prediction; its target takes the <strong>max</strong> over next actions instead of the next action taken; and so it is <strong>off-policy</strong> (learns the greedy policy's values while behaving ε-greedily), whereas TDQ evaluates the policy that generates the data.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p><strong>Spring 21 MT2 Q1e.</strong> Data come from a totally random policy. Which of TDQ, SARSA and Q-learning can learn the optimal policy from it?</p></div>
+  <ol class="opts">
+    <li data-key="a">all three, given enough data from that random policy</li>
+    <li data-key="b">only SARSA, because it improves its policy while exploring</li>
+    <li data-key="c">only Q-learning, because it is the one off-policy method</li>
+    <li data-key="d">none of them, because random data never cover everything</li>
+  </ol>
+  <div class="solution"><p>On data from a random policy, TDQ and SARSA learn values of the policy generating the data (the random one, or what it actually executes). Q-learning's target is greedy regardless of behaviour, so it learns \(q^*\) as long as the random policy keeps covering all pairs, which a uniform random policy does.</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 15 asks: in the SARSA loop, where do exploration and policy improvement happen?</p></div>
+  <div class="solution"><p>Both happen in the ε-greedy choice of each action. It is greedy w.r.t. the <em>latest</em> Q, so every Q update immediately changes the policy (improvement, GPI-style, with no separate step). And with probability ε it picks uniformly (exploration), which keeps other pairs getting data.</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag def">Definition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Expected SARSA with a fully greedy target policy π is the same as:</p></div>
+  <ol class="opts">
+    <li data-key="a">SARSA with the action sampled from π</li>
+    <li data-key="b">Q-learning, as the average becomes a max</li>
+    <li data-key="c">Monte Carlo control run with fixed ε</li>
+    <li data-key="d">TD prediction of state values under π</li>
+  </ol>
+  <div class="solution"><p>A greedy π puts probability 1 on the argmax, so \(\sum_a\pi(a\mid S')Q(S',a)=\max_aQ(S',a)\): Q-learning's target (slide 24).</p></div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Q starts at 0, all rewards are 0 except entering the goal, γ = 1. After the first episode, which entries has one-step SARSA changed?</p></div>
+  <ol class="opts">
+    <li data-key="a">every pair visited during the episode, each by the same amount</li>
+    <li data-key="b">every pair in the state space, because the update is shared</li>
+    <li data-key="c">none, because SARSA always waits until a second episode to update</li>
+    <li data-key="d">only the last pair before the goal, since others bootstrapped zeros</li>
+  </ol>
+  <div class="solution"><p>Earlier targets are \(0+\gamma Q(S',A')=0\), so nothing changes there. Only the final transition sees the reward. That is why slide 16 shows 10-step or λ targets crediting earlier actions in one episode.</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>You only have stored transitions \((s,a,r,s')\) collected by some earlier policy. Which method can use them as they are?</p></div>
+  <ol class="opts">
+    <li data-key="a">Q-learning, since its target needs no next action from data</li>
+    <li data-key="b">SARSA, since its target uses the reward and next state</li>
+    <li data-key="c">MC control, since each stored tuple contains a full return</li>
+    <li data-key="d">none of them, since every target needs the current policy</li>
+  </ol>
+  <div class="solution"><p>Q-learning's continuation comes from the table (the max), so \((s,a,r,s')\) is enough. SARSA needs \(a'\), chosen by the old behaviour policy, which no longer describes the current policy. A single tuple holds no full return. Deck 7 builds DQN's replay buffer on exactly this point.</p></div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0010-mc-control-epsilon-greedy.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0012-convergence-cliff-regret.html">Next: Convergence, cliff walking &amp; regret →</a>
+</nav>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L13 · Linear Value Approximation</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0013">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 13 of 19</p>
+  <h1>Value function approximation: gradient MC &amp; semi-gradient TD</h1>
+  <p class="meta">≈ 13 min read · 14 questions · Slides 6 (Function Approximation), slides 2–22</p>
+  <nav class="lesson-nav">
+    <a href="0012-convergence-cliff-regret.html">← Prev: Convergence, cliff walking &amp; regret</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0014-deadly-triad-convergence.html">Next: The deadly triad →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>Hand-computed linear updates are the most reliable MT2 points.</strong> Fall 19 MT2 Q2a–c (41 pts): build feature vectors from Manhattan distances to landmarks, then two MC updates and two TD(0) updates from \(\mathbf w=0\). Spring 25 MT2 Q1c (8 pts): the critic is a linear semi-gradient TD step. Spring 21 MT2 Q2 and Fall 19 Q2f: design features for \(\hat q(s,a)\). The Spring 25 equation sheet lists \(\hat V=w^\top f\) and the semi-gradient TD rule without labels.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Why tables stop working</h3>
+<p>A table update \(V(S_t)\leftarrow V(S_t)+\alpha[U_t-V(S_t)]\) changes <strong>one entry</strong>. Experience at one state teaches nothing about any other (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=2">slide 2</a>). Pacman or a humanoid robot have astronomically many states, so storage is only half the problem: large or continuous spaces make <em>repeated visits scarce</em>. But similar situations often have related values, and a representation decides which similarities matter (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=3">slide 3</a>): storage, exploration, generalization.</p>
+
+<h3>A value estimate becomes a function</h3>
+<p>\(\hat v(s,\mathbf w)\approx v^\pi(s)\) and \(\hat q(s,a,\mathbf w)\approx q^\pi(s,a)\), with \(d\ll|\mathcal S|\) weights, updated from experience, generalizing through features, and giving useful gradients (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=4">slide 4</a>). Three architectures: state → \(\hat v\); (state, action) → \(\hat q\); state → one value per discrete action (DQN's choice, deck 7).</p>
+
+<h3>Which errors matter?</h3>
+\[\overline{\mathrm{VE}}(\mathbf w)=\sum_{s\in\mathcal S}\mu^\pi(s)\,[v^\pi(s)-\hat v(s,\mathbf w)]^2.\]
+<p>\(\mu^\pi\) is the on-policy state distribution (sums to 1). With shared weights we can't be exact everywhere, so heavily visited states win the compromise: a small average error can hide a large error at a rarely visited state (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=6">slide 6</a>).</p>
+
+<h3>From an oracle to real targets</h3>
+<p>If an oracle gave \(v^\pi(s)\), SGD on \(\tfrac12[v^\pi(s)-\hat v(s,\mathbf w)]^2\) gives \(\mathbf w\leftarrow\mathbf w+\alpha[v^\pi(s)-\hat v(s,\mathbf w)]\nabla\hat v(s,\mathbf w)\): <strong>prediction error × sensitivity to the weights</strong> (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=7">slide 7</a>). We replace the unknown \(v^\pi\) by a target from experience:</p>
+<ul>
+  <li><strong>Gradient MC:</strong> \(U_t=G_t\). Noisy but unbiased return labels; wait for the episode's end (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=8">slide 8</a>).</li>
+  <li><strong>Semi-gradient TD:</strong> \(U_t=R_{t+1}+\gamma\hat v(S_{t+1},\mathbf w)\), \(\delta_t=U_t-\hat v(S_t,\mathbf w)\), \(\mathbf w\leftarrow\mathbf w+\alpha\delta_t\nabla\hat v(S_t,\mathbf w)\) (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=9">slide 9</a>).</li>
+</ul>
+<p><strong>Semi-gradient</strong> means: differentiate the current prediction and treat the target as fixed for this update, even though the target also depends on \(\mathbf w\). So it is <strong>not, in general, a true gradient method</strong> for VE. In the loop (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=10">slide 10</a>), compute δ and \(\nabla\hat v\) with the <strong>same pre-update weights</strong>; on a terminal transition \(U_t=R_{t+1}\).</p>
+
+<h3>Linear in the weights</h3>
+\[\hat v(s,\mathbf w)=\mathbf w^\top\mathbf x(s)=\sum_{i=1}^dw_ix_i(s)\]
+  \[\nabla\hat v(s,\mathbf w)=\mathbf x(s)\]
+  \[\mathbf w\leftarrow\mathbf w+\alpha\,\delta_t\,\mathbf x(S_t).\]
+<p>“Linear” is about \(\mathbf w\): the features themselves can be nonlinear functions of the input (distances, indicators). A constant feature gives an intercept. <strong>One-hot features recover the tabular update</strong> (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=11">slide 11</a>).</p>
+
+<h3>Features decide what the learner can distinguish</h3>
+<p>Pacman features: a constant, distance to food, distance to a ghost, danger indicators. Whatever you leave out is thrown away: <strong>identical feature vectors force identical predictions for every w</strong> (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=12">slide 12</a>). How much states share is a design choice (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=13">slide 13</a>): one-hot (no sharing), aggregation (one value per group), coarse coding / tile coding (overlapping tiles, nearby states share some active weights), RBFs (smooth local bumps), Fourier features (fixed oscillations). Only the names are on the slides; the constructions are S&amp;B §9.5 <span class="src" title="Sutton &amp; Barto §9.5, pp. 210–222">📖</span>.</p>
+
+<h3>Two questions, kept separate</h3>
+<p>Can the model <em>express</em> the answer (features vs true values)? Will the <em>update</em> find a useful answer (targets, data, dynamics)? A good representation alone doesn't settle the second (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=17">slide 17</a>). That second question is lesson 14.</p>
+
+<h3>Action values: same machinery</h3>
+<p>\(\hat q(s,a,\mathbf w)=\mathbf w^\top\mathbf x(s,a)\) and \(\mathbf w\leftarrow\mathbf w+\alpha[U_t-\hat q(S_t,A_t,\mathbf w)]\mathbf x(S_t,A_t)\), with \(U_t=R_{t+1}+\gamma\hat q(S_{t+1},A_{t+1},\mathbf w)\) for <strong>semi-gradient Sarsa</strong> or \(R_{t+1}+\gamma\max_a\hat q(S_{t+1},a,\mathbf w)\) for <strong>approximate Q-learning</strong> (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=18">slide 18</a>). The Sarsa loop is lesson 11's: choose \(A_{t+1}\) ε-greedily from the current weights, update with everything on the right evaluated before the update, then execute that same \(A_{t+1}\) (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=19">slide 19</a>). Mountain Car (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=20">slide 20</a>) is linear Sarsa with tile-coded features. Swapping fixed features for learned network layers adds expressiveness, but <strong>shared updates and moving targets remain</strong> (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=21">slide 21</a>).</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+
+<div class="formula">
+  <span class="label">Generic update</span>
+  \[\mathbf w\leftarrow\mathbf w+\alpha\,[U_t-\hat v(S_t,\mathbf w)]\,\nabla\hat v(S_t,\mathbf w)\]
+  \[U_t^{\text{MC}}=G_t,\quad U_t^{\text{TD}}=R_{t+1}+\gamma\hat v(S_{t+1},\mathbf w)\]
+  <p class="note"><a href="../reference/formula-sheet-mt2.html#semi-grad">Formula sheet →</a></p>
+</div>
+
+<div class="formula">
+  <span class="label">Linear case</span>
+  \[\hat v=\mathbf w^\top\mathbf x(s),\quad\delta_t=U_t-\mathbf w^\top\mathbf x(S_t),\quad\mathbf w\leftarrow\mathbf w+\alpha\,\delta_t\,\mathbf x(S_t)\]
+</div>
+
+<div class="formula">
+  <span class="label">Action values (linear)</span>
+  \[\mathbf w\leftarrow\mathbf w+\alpha\,[U_t-\mathbf w^\top\mathbf x(S_t,A_t)]\,\mathbf x(S_t,A_t)\]
+  <p class="note">Sarsa: \(U=R+\gamma\hat q(S',A')\). Q-learning: \(U=R+\gamma\max_a\hat q(S',a)\). Terminal: \(U=R\). <a href="../reference/formula-sheet-mt2.html#q-approx">Formula sheet →</a></p>
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: two weights, three states (slides 14–16)</h2>
+
+<figure class="world" role="img" aria-label="Two by two grid with features: (1,2) has features (1,1); goal; (1,1) start has features (1,2); (2,1) has features (1,1).">
+  <div class="track"><div class="cells grid" style="--cols:2">
+    <div class="cell"><span class="n">(1,2)</span><span class="v">x=(1,1)</span></div>
+    <div class="cell goal"><span class="n">goal</span><span class="v">+1</span></div>
+    <div class="cell start"><span class="n">(1,1)</span><span class="v">x=(1,2)</span></div>
+    <div class="cell"><span class="n">(2,1)</span><span class="v">x=(1,1)</span></div>
+  </div></div>
+  <figcaption>Always right, γ = 0.5, α = 0.1. Goal entry +1, other transitions −0.04. \(\mathbf x(s)=(1,\text{steps to goal})\); (2,1) and (1,2) are <em>aliased</em>: same features.</figcaption>
+</figure>
+
+<p>\(\mathbf w=(0.6,-0.2)\): predictions (1,1) \(0.6-0.4=0.20\); (2,1) and (1,2) \(0.6-0.2=0.40\). Use the current weights for both predictions in each target.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Sample</th><th>\(U_t\)</th><th class="num">\(\delta_t\)</th><th>New \(\mathbf w\)</th><th>Predictions (1,1), (2,1), (1,2)</th></tr></thead>
+  <tbody>
+    <tr><td>A: (1,2), right, +1, goal</td><td>1 (terminal)</td><td class="num">0.6</td><td>\((0.6,-0.2)+0.1(0.6)(1,1)=(0.66,-0.14)\)</td><td>0.38, 0.52, 0.52</td></tr>
+    <tr><td>B: (2,1), right, −0.04, (2,1)</td><td>\(-0.04+0.5(0.52)=0.22\)</td><td class="num">−0.30</td><td>\((0.66,-0.14)-0.03(1,1)=(0.63,-0.17)\)</td><td>0.29, 0.46, 0.46</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Sample A changed the prediction at every state</strong>, including (1,1), which wasn't in the sample. That's generalization: shared weights.</li>
+  <li><strong>Is the representation sufficient?</strong> True \(v^\pi\) = (0.05091, 0.11636, 0.83636). Any \(\mathbf w\) gives (2,1) and (1,2) equal predictions, so no two weights fit this policy exactly. Fix: features (constant, top-row indicator, right-column indicator) distinguish all three states. Whether a value function is representable <em>depends on the policy</em> (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=16">slide 16</a>).</li>
+</ul>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe (Fall 19 style)</h2>
+<ol>
+  <li>Write every feature vector you need (check distances twice: Manhattan = \(|\Delta x|+|\Delta y|\)).</li>
+  <li>MC: compute returns backwards first. TD: list \((s,r,s')\) per step.</li>
+  <li>For each step: prediction \(\mathbf w^\top\mathbf x(s)\) → target (TD: \(r+\gamma\mathbf w^\top\mathbf x(s')\), same old w) → δ → \(\mathbf w+\alpha\delta\,\mathbf x(s)\).</li>
+  <li>Carry the new w into the next step. Show \(\mathbf w^\top\mathbf x\), δ and the vector product on separate lines (partial credit).</li>
+  <li>Sanity check: components with equal feature values change by equal amounts.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>The gradient goes on the current state's features</strong>, \(\mathbf x(S_t)\), never on \(\mathbf x(S_{t+1})\).</li>
+  <li><strong>Semi-gradient:</strong> the target isn't differentiated. It is not a true gradient of VE.</li>
+  <li><strong>Same pre-update weights</strong> for the target, the prediction and the gradient within one step.</li>
+  <li><strong>Terminal:</strong> \(U=R\); don't evaluate \(\mathbf w^\top\mathbf x(\text{terminal})\).</li>
+  <li><strong>Identical features → identical predictions</strong>, whatever w. No learning rule can split aliased states.</li>
+  <li><strong>One update moves many predictions.</strong> Recompute predictions from the new w; don't reuse old ones.</li>
+  <li><strong>Linear in w, not in the input.</strong> Distances and indicators are fine.</li>
+  <li><strong>One-hot = tabular.</strong> \(\mathbf x\) has a single 1, so only that state's weight moves.</li>
+  <li><strong>VE is weighted by \(\mu^\pi\):</strong> rare states can keep large errors.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../6%20-%20Value%20Function%20Approximation.pdf#page=2">Slides 6, slides 2–22</a> (PDF pages 2–22). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=221">§9.2–9.4</a> (pp. 199–209: VE, gradient MC, semi-gradient TD, linear methods) and <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=265">§10.1 Episodic semi-gradient control</a> (p. 243). Past paper: <a href="../Previous%20Exams-20261031/Fall19_IntroToRL_MT2_Solutions.pdf">Fall 19 MT2</a> Q2.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for a 3×3 grid with two landmarks. Build the features, do two MC and two TD(0) weight updates, and have Claude check each vector.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Besides memory, what is the main reason tables fail in large state spaces?</p></div>
+  <ol class="opts">
+    <li data-key="a">table updates need a model to compute their targets</li>
+    <li data-key="b">most states are rarely visited, and tables cannot generalize</li>
+    <li data-key="c">tabular TD is biased, while approximations are always unbiased</li>
+    <li data-key="d">tables cannot represent negative values in any continuous state</li>
+  </ol>
+  <div class="solution"><p>Slide 3: large or continuous spaces make repeated visits scarce, and a table update changes one entry only. Function approximation lets experience at one state improve predictions at similar ones.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Why is TD with function approximation called <em>semi</em>-gradient?</p></div>
+  <ol class="opts">
+    <li data-key="a">it updates only half of the weight vector each step</li>
+    <li data-key="b">it uses half the step size used by gradient MC</li>
+    <li data-key="c">it differentiates the target and holds the prediction as fixed</li>
+    <li data-key="d">it differentiates the prediction and holds the target as fixed</li>
+  </ol>
+  <div class="solution"><p>The TD target \(R+\gamma\hat v(S',\mathbf w)\) depends on w too, but its gradient is ignored. So it isn't the true gradient of any fixed objective like VE (slide 9).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>\(\hat v=\mathbf w^\top\mathbf x\), \(\mathbf w=(0.5,-0.1,0.3)\), \(\mathbf x(S_t)=(1,2,0)\), target \(U_t=1\), α = 0.1. Give the new weights.</p></div>
+  <div class="answers">
+    <label>\(w_1\) = <input data-answer="0.57"></label>
+    <label>\(w_2\) = <input data-answer="0.04"></label>
+    <label>\(w_3\) = <input data-answer="0.3"></label>
+  </div>
+  <div class="solution"><p>Prediction \(0.5-0.2+0=0.3\). δ = 0.7. \(\mathbf w+0.07(1,2,0)=(0.57,\,0.04,\,0.3)\). \(w_3\) doesn't move: its feature is 0.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 14's grid and \(\mathbf w=(0.6,-0.2)\), γ = 0.5, α = 0.1, but apply <strong>only sample B</strong>: (2,1), right, −0.04, (2,1). Give the new weights and the new prediction at (1,1).</p></div>
+  <div class="answers">
+    <label>\(w_1\) = <input data-answer="0.576"></label>
+    <label>\(w_2\) = <input data-answer="-0.224"></label>
+    <label>\(\hat v(1,1)\) = <input data-answer="0.128"></label>
+  </div>
+  <div class="solution"><p>\(\hat v(2,1)=0.4\). \(U=-0.04+0.5(0.4)=0.16\), δ = −0.24. \(\mathbf w=(0.6,-0.2)-0.024(1,1)=(0.576,-0.224)\). \(\hat v(1,1)=0.576-2(0.224)=0.128\). The update at (2,1) also lowered (1,1).</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>With one-hot features (one indicator per state), linear semi-gradient TD is:</p></div>
+  <ol class="opts">
+    <li data-key="a">exactly tabular TD(0), since only one weight moves per update</li>
+    <li data-key="b">unable to learn anything, because the gradient is always zero</li>
+    <li data-key="c">equivalent to gradient MC, since all the targets become returns</li>
+    <li data-key="d">guaranteed to diverge, because every state shares all the weights</li>
+  </ol>
+  <div class="solution"><p>\(\mathbf x(S_t)\) has a single 1 at \(S_t\), so \(\mathbf w\leftarrow\mathbf w+\alpha\delta\mathbf x\) changes only \(w_{S_t}\), and \(\hat v(s)=w_s\). That is the tabular rule (slide 11).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Two states have identical feature vectors. Their true values are 0.1 and 0.8. After long training, the learned predictions will:</p></div>
+  <ol class="opts">
+    <li data-key="a">match both true values once enough data has been seen</li>
+    <li data-key="b">diverge, because the two states keep pulling in opposite directions</li>
+    <li data-key="c">be equal to each other, a compromise weighted by visits</li>
+    <li data-key="d">equal the larger value, because the max dominates the update</li>
+  </ol>
+  <div class="solution"><p>Identical features force identical predictions for every w (slide 12). The fit compromises, weighted by \(\mu^\pi\): in the grid, (2,1) is visited 72× more than (1,2), so the shared prediction sits near (2,1)'s value.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In slide 14's grid, propose a feature vector that lets a linear model represent the always-right values (0.05091, 0.11636, 0.83636) exactly. Would it still be exact for a different policy?</p></div>
+  <div class="solution"><p>Slide 16: \(\mathbf x=(1,\ \text{top-row indicator},\ \text{right-column indicator})\). (1,1) → (1,0,0), (2,1) → (1,0,1), (1,2) → (1,1,0): three independent vectors for three states, so any three values fit (it is a re-parameterised table). Here it stays exact for any policy. With fewer features than states, representability <em>depends on the policy's</em> values: two weights could fit a policy whose (2,1) and (1,2) values happen to be equal.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><strong>Fall 19 MT2 Q2b.</strong> Features \(\mathbf f(2,1)=(2,1,3,3)\), \(\mathbf f(2,2)=(2,2,2,2)\). Rewards along the episode from (2,1): −0.1, −0.1, +0.1, −0.2, −0.2, +1 (then end). γ = 1, α = 0.2, \(\mathbf w=0\). Do the <strong>MC</strong> update for (2,1), then for (2,2). Give \(\mathbf w\) after both.</p></div>
+  <div class="answers">
+    <label>\(w_1\) = <input data-answer="-0.28"></label>
+    <label>\(w_2\) = <input data-answer="-0.38"></label>
+    <label>\(w_3\) = <input data-answer="-0.18"></label>
+    <label>\(w_4\) = <input data-answer="-0.18"></label>
+  </div>
+  <div class="solution">
+    <p>Returns (γ = 1): \(G\) from (2,1) = \(-0.1-0.1+0.1-0.2-0.2+1=0.5\); from (2,2) = 0.6.</p>
+    <p>Step 1: prediction 0, δ = 0.5. \(\mathbf w=0.2(0.5)(2,1,3,3)=(0.2,0.1,0.3,0.3)\).</p>
+    <p>Step 2: prediction \(2(0.2+0.1+0.3+0.3)=1.8\), δ = 0.6 − 1.8 = −1.2. \(\mathbf w+0.2(-1.2)(2,2,2,2)=\mathbf w-0.48(1,1,1,1)=(-0.28,-0.38,-0.18,-0.18)\).</p>
+    <p>Check: \(f_3=f_4\) in both vectors, so \(w_3=w_4\) throughout.</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><strong>Fall 19 MT2 Q2c.</strong> Same setting, now <strong>TD(0)</strong> from \(\mathbf w=0\). Also \(\mathbf f(2,3)=(2,3,1,3)\). Transitions: (2,1) −0.1 → (2,2), then (2,2) −0.1 → (2,3). Give the second TD error and \(\mathbf w\) after both updates.</p></div>
+  <div class="answers">
+    <label>\(\delta_2\) = <input data-answer="-0.12"></label>
+    <label>\(w_1\) = <input data-answer="-0.088"></label>
+    <label>\(w_2\) = <input data-answer="-0.068"></label>
+    <label>\(w_3\) = <input data-answer="-0.108"></label>
+    <label>\(w_4\) = <input data-answer="-0.108"></label>
+  </div>
+  <div class="solution">
+    <p>Step 1: both predictions are 0, so δ = −0.1. \(\mathbf w=0.2(-0.1)(2,1,3,3)=(-0.04,-0.02,-0.06,-0.06)\).</p>
+    <p>Step 2: \(\hat v(2,2)=2(-0.18)=-0.36\); \(\hat v(2,3)=-0.08-0.06-0.06-0.18=-0.38\). δ = \(-0.1+(-0.38)-(-0.36)=-0.12\). \(\mathbf w+0.2(-0.12)(2,2,2,2)=\mathbf w-0.048(1,1,1,1)=(-0.088,-0.068,-0.108,-0.108)\).</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In slide 25's grid, \(\mu(1,2)=1/82\). The best-fit prediction there is 0.126 while \(v^\pi(1,2)=0.836\). Why is this fit still “best”?</p></div>
+  <ol class="opts">
+    <li data-key="a">VE simply ignores states that are visited fewer than ten times</li>
+    <li data-key="b">VE weights errors by visits, and this state is rarely visited</li>
+    <li data-key="c">the true value at that state is undefined for this policy</li>
+    <li data-key="d">the step size was too small for that state to learn</li>
+  </ol>
+  <div class="solution"><p>VE = \(\sum\mu(s)\,\text{error}^2\). The shared prediction for (2,1) and (1,2) is pulled to (2,1)'s value, which has 72× the weight. A large error at a rare state costs little: “can a small average error hide a large error?” Yes (slide 6).</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Linear \(\hat q=\mathbf w^\top\mathbf x(s,a)\), \(\mathbf w=(1,0.5,-1)\). \(\mathbf x(S,A)=(1,0,1)\). At \(S'\): the chosen action \(A'\) has \(\mathbf x=(0,1,1)\) and the only other action has \(\mathbf x=(1,1,0)\). \(R=2\), γ = 0.5, α = 0.1. Give \(w_1\) and \(w_3\) after one semi-gradient Sarsa update, and after one approximate Q-learning update (each from the original w).</p></div>
+  <div class="answers">
+    <label>Sarsa \(w_1\) = <input data-answer="1.175"></label>
+    <label>Sarsa \(w_3\) = <input data-answer="-0.825"></label>
+    <label>Q-learning \(w_1\) = <input data-answer="1.275"></label>
+    <label>Q-learning \(w_3\) = <input data-answer="-0.725"></label>
+  </div>
+  <div class="solution">
+    <p>\(\hat q(S,A)=1-1=0\). \(\hat q(S',A')=0.5-1=-0.5\); \(\hat q(S',\text{other})=1+0.5=1.5\).</p>
+    <p>Sarsa: \(U=2+0.5(-0.5)=1.75\), δ = 1.75, \(\mathbf w+0.175(1,0,1)=(1.175,0.5,-0.825)\).</p>
+    <p>Q-learning: \(U=2+0.5(1.5)=2.75\), δ = 2.75, \(\mathbf w+0.275(1,0,1)=(1.275,0.5,-0.725)\). The gradient is \(\mathbf x(S,A)\) in both, so \(w_2\) doesn't move.</p>
+  </div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><strong>Fall 19 MT2 Q2f / Spring 21 MT2 Q2 (12 pts).</strong> A grid robot used \(\mathbf f(s)=(x,y,\text{MD to }L_1,\text{MD to }L_2)\) for \(\hat v\). How would you change the features to learn \(\hat q(s,a)\) instead, and what else must change?</p></div>
+  <div class="solution">
+    <p>The features must depend on the action, otherwise all actions in a state get the same value. Options that got credit:</p>
+    <ul>
+      <li>Features of the <strong>deterministic successor</strong> of (s, a): Manhattan distances to each landmark <em>after</em> taking a (Spring 21's choice).</li>
+      <li>The change in distance (−1/0/+1) to each landmark caused by a.</li>
+      <li>State features concatenated with a one-hot action (or one weight block per action).</li>
+    </ul>
+    <p>Also: you now need an exploration strategy (ε-greedy over \(\hat q\)); the update becomes semi-gradient Sarsa or approximate Q-learning with gradient \(\mathbf x(s,a)\); action selection is \(\arg\max_a\mathbf w^\top\mathbf x(s,a)\).</p>
+  </div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 10 insists that δ and \(\nabla\hat v(S_t,\mathbf w)\) use the same pre-update weights. Why?</p></div>
+  <ol class="opts">
+    <li data-key="a">so the update stays a true gradient of the VE objective</li>
+    <li data-key="b">so that terminal transitions can skip the whole gradient computation step</li>
+    <li data-key="c">because updated weights would always make the TD error exactly zero</li>
+    <li data-key="d">because one update is defined at one point of weight space</li>
+  </ol>
+  <div class="solution"><p>The update is “error × sensitivity”, both measured at the current w. Mixing in partly updated weights computes something that isn't that update (it would also make results order-dependent). It's still semi-gradient, not a true gradient (a).</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Mountain Car uses tile-coded features of (position, velocity) with linear Sarsa. Which is true?</p></div>
+  <ol class="opts">
+    <li data-key="a">features are nonlinear in state; the model is linear in w</li>
+    <li data-key="b">the model is nonlinear in w because tiles are not continuous</li>
+    <li data-key="c">tile coding is one-hot, so no generalization between nearby states occurs</li>
+    <li data-key="d">linear models cannot learn Mountain Car, which needs a neural network</li>
+  </ol>
+  <div class="solution"><p>“Linear in w. Features may be nonlinear functions of the input” (slide 11). Overlapping tilings let nearby states share some active weights, so tile coding <em>does</em> generalize (slide 13).</p></div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0012-convergence-cliff-regret.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0014-deadly-triad-convergence.html">Next: The deadly triad →</a>
+</nav>
+
+</main>
+</body>
+</html>

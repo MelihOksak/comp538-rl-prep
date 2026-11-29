@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L15 · DQN: Replay &amp; Target Networks</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0015">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 15 of 19</p>
+  <h1>DQN: replay buffers, target networks &amp; minibatch labels</h1>
+  <p class="meta">≈ 13 min read · 14 questions · Slides 7 (Deep Q-Learning), slides 3–24 and 37–41</p>
+  <nav class="lesson-nav">
+    <a href="0014-deadly-triad-convergence.html">← Prev: The deadly triad</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0016-maximization-bias-double-dqn.html">Next: Maximization bias &amp; Double DQN →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>Spring 25 MT2 Q2 (24 pts, negative marking):</strong> what do a replay buffer, a target network and multiple rollouts do to bias, variance, non-stationary targets and correlated samples? <strong>Spring 23 MT2 Q1 (T/F):</strong> “replay helps break correlations” (T), “Polyak averaging handles out-of-distribution states” (F). <strong>Spring 25 Q3b:</strong> DQN for highway lane changing with offline data in the replay buffer. DQN is tested conceptually, never computed on a real network, but building minibatch labels is a fair small computation.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>Approximate Q-learning has four problems</h3>
+<p>Lesson 13's approximate Q-learning loop, \(U\leftarrow r+\gamma\max_{a'}Q_{\mathbf w}(s',a')\), \(\mathbf w\leftarrow\mathbf w+\alpha(U-Q_{\mathbf w}(s,a))\nabla Q_{\mathbf w}(s,a)\), has these issues (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=3">slide 3</a>):</p>
+<ol>
+  <li>Hand-designed linear features are hard to build for raw inputs such as pixels.</li>
+  <li>The target uses \(Q_{\mathbf w}\) but is ignored in the gradient (semi-gradient).</li>
+  <li>Sequential states are correlated, so samples are not i.i.d.</li>
+  <li>Targets are non-stationary: they change after every update, even when the problem is stationary.</li>
+</ol>
+<p>And Q-learning + nonlinear approximation is ✗ in lesson 14's table. Three wishes follow, each with a mechanism (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=4">slide 4</a>): <strong>richer value functions</strong> → a network with one output per action; <strong>reusable experience</strong> (sample efficiency, breaking correlations) → a replay buffer 𝒟; <strong>more stable targets</strong> → a target network \(\mathbf w^-\), copied every C updates or Polyak-averaged.</p>
+
+<h3>The network</h3>
+<p>Atari DQN (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=5">slide 5</a>; Mnih et al. 2015 <span class="src" title="Mnih et al. 2015, Human-level control through deep reinforcement learning, Nature">🌐</span>): input = the last four frames (one frame shows where the ball is, four show where it's going); output = one value per joystick action; reward = change in score. The same architecture and procedure, trained separately on 49 games, beat 75% of the human score on 29. The update is approximate Q-learning, and <strong>only the output for the recorded action \(A_t\) receives an error</strong>, but the step changes that output's weights <em>and the shared hidden layers</em>, so other predictions move too (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=6">slide 6</a>).</p>
+
+<h3>Replay buffer</h3>
+<p>Consecutive frames are correlated: learning only from the latest data drags predictions toward the current situation (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=7">slide 7</a>). So (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=8">slide 9</a>): store each transition and its <strong>terminal flag</strong> in a bounded buffer 𝒟 (drop the oldest when full); after a warm-up, sample a <strong>uniform minibatch</strong> for every update; the loss is the mean half squared difference between labels and predictions. Benefits: <strong>data reuse</strong>, and less “temporal clustering” within a minibatch.</p>
+<p>Why can an old transition still give a Q-learning update (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=9">slide 10</a>)? The target \(r+\gamma\max_a\hat q(s',a,\mathbf w)\) needs only \((s,a,r,s')\); the next action comes from the network's max. Sarsa would need the next action the old behaviour policy chose. Note: the <strong>deadly triad remains</strong>.</p>
+
+<h3>Target network</h3>
+<p>Fast-moving labels (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=10">slide 11</a>): with lesson 14's \(\hat v(L)=w\), \(\hat v(R)=2w\), γ = 0.9, α = 0.1, replaying L→R five times from w = 10:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Weight after update</th><th class="num">0</th><th class="num">1</th><th class="num">2</th><th class="num">5</th></tr></thead>
+  <tbody>
+    <tr><td>Recompute label \(1.8w\) each step</td><td class="num">10</td><td class="num">10.8</td><td class="num">11.664</td><td class="num">14.693</td></tr>
+    <tr><td>Hold label at 18 (snapshot) for five updates</td><td class="num">10</td><td class="num">10.8</td><td class="num">11.52</td><td class="num">13.276</td></tr>
+  </tbody>
+  <caption>With the snapshot, w moves toward a fixed 18 instead of chasing a label that runs away. After the copy, the next label is 1.8 × 13.276 = 23.90.</caption>
+</table></div>
+<p>So keep two weight sets (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=11">slide 12</a>): \(\mathbf w^-\) for computing labels and \(\mathbf w\) for the network being learned. Copy \(\mathbf w^-\leftarrow\mathbf w\) every C updates, or Polyak-average \(\mathbf w^-\leftarrow\tau\mathbf w+(1-\tau)\mathbf w^-\) with τ ≤ 0.01. <strong>Only w is changed by the optimizer</strong>; \(\mathbf w^-\) changes only by copying or averaging.</p>
+
+<h3>The DQN loop</h3>
+<p>(<a href="../7%20-%20Deep%20Q-Learning.pdf#page=12">slides 13–14</a>) (1) Initialize w, copy \(\mathbf w^-\leftarrow\mathbf w\), empty 𝒟. (2) Act ε-greedily with the <em>online</em> network; store the transition and terminal flag. (3) After warm-up, sample a minibatch: labels from \(\mathbf w^-\), predictions at the recorded actions. (4) One optimizer step on the mean loss w.r.t. w. (5) Every C updates copy (or Polyak every step). <strong>Three clocks:</strong> environment steps, optimizer steps, target copies. Settings to choose: ε schedule, warm-up, buffer size, minibatch size, step size, clipping, C or τ, optimizer (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=18">slide 22</a>).</p>
+
+<h3>What each piece changes</h3>
+<p>(<a href="../7%20-%20Deep%20Q-Learning.pdf#page=20">slide 24</a>) <strong>Replay mixes experience</strong> (fewer correlated samples). <strong>The minibatch mean averages over samples</strong> (less sampling variability). <strong>The delayed copy holds labels still between copies</strong> (non-stationary targets). <strong>Inaccurate value estimates can bias a bootstrap</strong>: that's lesson 16.</p>
+
+<h3>Does each component matter? The ablation</h3>
+<p>Mnih et al. Extended Data Table 3 (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=31">slide 38</a>): with the other switch on, replay adds +306.6 in Breakout and target networks +76.1; in Seaquest replay adds +1891.4 and targets +2071.8. <strong>The ranking reverses</strong>, so “replay matters more than fixed targets” needs a narrower claim. The table reports the best of three learning rates and the highest evaluation score, with no seeds or spread (<a href="../7%20-%20Deep%20Q-Learning.pdf#page=32">slide 39</a>). Also: return can <em>collapse</em> late in training when the buffer holds only good transitions and the network forgets (overestimates) bad pairs; keep the best checkpoints.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+<div class="formula">
+  <span class="label">DQN label and loss</span>
+  \[U_j=\begin{cases}r_j&amp;\text{done}_j\\ r_j+\gamma\max_a\hat q(s'_j,a,\mathbf w^-)&amp;\text{otherwise}\end{cases}\]
+  \[L(\mathbf w)=\operatorname*{mean}_j\tfrac12\big[U_j-\hat q(s_j,a_j,\mathbf w)\big]^2\]
+  <p class="note">Labels are detached: no gradient flows through \(U_j\). <a href="../reference/formula-sheet-mt2.html#dqn">Formula sheet →</a></p>
+</div>
+<div class="formula">
+  <span class="label">Target network updates</span>
+  \[\mathbf w^-\leftarrow\mathbf w\ \text{every }C\text{ updates}\]
+  <p class="note" style="text-align:center;margin:0">or</p>
+  \[\mathbf w^-\leftarrow\tau\mathbf w+(1-\tau)\mathbf w^-,\ \tau\le0.01\]
+</div>
+<div class="formula">
+  <span class="label">One minibatch step, linear head \(\hat q(s,a)=\mathbf w_a^\top\mathbf x(s)\)</span>
+  \[\mathbf w_a\leftarrow\mathbf w_a+\frac{\alpha}{k}\sum_{j:\,a_j=a}\delta_j\,\mathbf x(s_j)\]
+  \[\delta_j=U_j-\mathbf w_{a_j}^\top\mathbf x(s_j)\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: act, append, label, step (slides 18–21)</h2>
+
+<figure class="world" role="img" aria-label="Corridor: wall, positions 1, 2, 3, then the goal.">
+  <div class="track">
+    <div class="cells">
+      <div class="cell"><span class="n">1</span></div>
+      <div class="cell"><span class="n">2</span></div>
+      <div class="cell"><span class="n">3</span></div>
+    </div>
+    <span class="edge">R, +1 →</span><div class="cell term">goal</div>
+  </div>
+  <figcaption>Wall on the left. Actions L, R. Goal entry +1 and the episode ends; other rewards 0. γ = 0.5. Each head \(\hat q(s,a)=\mathbf w_a\cdot(1,\text{position})\).</figcaption>
+</figure>
+
+<p>Online \(\mathbf w_L=(0.1,0.1)\), \(\mathbf w_R=(0,0.2)\); target \(\mathbf w_L^-=(0,0.1)\), \(\mathbf w_R^-=(0.1,0.1)\). Online (L, R) outputs: pos 1 (0.2, 0.2), pos 2 (0.3, 0.4), pos 3 (0.4, 0.6). Target outputs: pos 1 (0.1, 0.2), pos 2 (0.2, 0.3), pos 3 (0.3, 0.4), “pos 4” (0.4, 0.5). At position 3 the greedy online action is R: store (3, R, +1, goal, done).</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Row (s, a, r, s′)</th><th>Done?</th><th>Label (from \(\mathbf w^-\))</th><th class="num">Prediction</th><th class="num">δ</th></tr></thead>
+  <tbody>
+    <tr><td>2, L, 0, 1</td><td>no</td><td>\(0.5\max(0.1,0.2)=0.10\)</td><td class="num">0.30</td><td class="num">−0.20</td></tr>
+    <tr><td>2, R, 0, 3</td><td>no</td><td>\(0.5\max(0.3,0.4)=0.20\)</td><td class="num">0.40</td><td class="num">−0.20</td></tr>
+    <tr><td>3, R, +1, goal</td><td>yes</td><td>\(1.00\)</td><td class="num">0.60</td><td class="num">+0.40</td></tr>
+  </tbody>
+  <caption>Loss \(=\frac13\cdot\frac12(0.04+0.04+0.16)=0.04\). Without the terminal mask, row 3 would get \(1+0.5(0.50)=1.25\): the network still outputs numbers for “position 4”.</caption>
+</table></div>
+<p><strong>One step</strong> with α = 0.3 over 3 rows (0.1 per row). Left head (row 1 only): \((0.1,0.1)+0.1[-0.2(1,2)]=(0.08,0.06)\). Right head (rows 2, 3): \((0,0.2)+0.1[-0.2(1,2)+0.4(1,3)]=(0.02,0.28)\). <strong>At position 2, R rises 0.40 → 0.58</strong>, although row 2's label (0.20) is below its prediction: the rows share the right head, and row 3's part (+0.28 at position 2) beats row 2's (−0.10).</p>
+<p><strong>Sequential instead</strong> (α = 0.1 each, labels fixed by \(\mathbf w^-\)): row 2 first → δ = −0.20, \(\mathbf w_R=(-0.02,0.16)\); then row 3 at the <em>new</em> weights: prediction 0.46, δ = +0.54, \(\mathbf w_R=(0.034,0.322)\). Reverse order gives δ = +0.40 then −0.48, \(\mathbf w_R=(-0.008,0.224)\). <strong>Order matters</strong> for sequential updates; a minibatch step computes every error at the same weights.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe</h2>
+<ol>
+  <li>Labels: start from r; on non-terminal rows add γ × max over the <strong>target</strong> outputs at s′. Never bootstrap a done row.</li>
+  <li>Predictions: the <strong>online</strong> output at the <strong>recorded</strong> action.</li>
+  <li>Step: average δ × gradient over the minibatch; only heads (or weights) used by a row move.</li>
+  <li>Conceptual “what does X fix?”: replay → correlation (+ variance, reuse); target net → non-stationary targets; minibatch mean / more rollouts → variance. Say “no direct effect” rather than guess (negative marking).</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Only the recorded action's output gets an error</strong>, but shared layers move every output.</li>
+  <li><strong>Terminal mask:</strong> \(U=r\) on done rows. The network happily outputs values for terminal inputs.</li>
+  <li><strong>Labels come from \(\mathbf w^-\); predictions and gradients from w.</strong></li>
+  <li><strong>The optimizer never touches \(\mathbf w^-\).</strong> Copy or Polyak only. Detach labels.</li>
+  <li><strong>Polyak averaging is about target stability</strong>, not correlations and not out-of-distribution states (Spring 23/21 T/F traps).</li>
+  <li><strong>Replay is for off-policy learners.</strong> Q-learning can use old \((s,a,r,s')\); Sarsa can't.</li>
+  <li><strong>Replay does not remove the deadly triad</strong>; it mitigates symptoms.</li>
+  <li><strong>Sequential ≠ minibatch:</strong> order changes sequential results; a minibatch evaluates all errors at once.</li>
+  <li><strong>Ablations need seeds, budgets and matched tuning</strong> before “X matters more than Y”.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../7%20-%20Deep%20Q-Learning.pdf#page=3">Slides 7, slides 3–24, 37–41</a> (PDF pages 3–20, 30–34). Paper: <a href="https://www.nature.com/articles/nature14236">Mnih et al. 2015, Nature</a> <span class="src" title="Mnih et al. 2015, Human-level control through deep reinforcement learning">🌐</span> (Methods + Extended Data Table 3). S&amp;B covers DQN only briefly in <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=458">§16.5</a> (p. 436) <span class="src" title="Sutton &amp; Barto §16.5 Human-level Video Game Play">📖</span>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for a fresh 3-row minibatch (with one terminal row) on the corridor. Build the labels, the loss and the head updates, and have Claude check.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>A DQN with one output per action is trained on \((s,a,r,s')\). Which outputs receive an error term?</p></div>
+  <ol class="opts">
+    <li data-key="a">every output, each with its own separate target value</li>
+    <li data-key="b">only the recorded action's output, though shared layers move</li>
+    <li data-key="c">only the greedy action's output at the next state</li>
+    <li data-key="d">every output, all pushed toward the same single target</li>
+  </ol>
+  <div class="solution"><p>Slide 6. The loss uses \(\hat q(s,a,\mathbf w)\) at the recorded a only. Its gradient flows through the shared hidden layers too, so other actions' predictions change as a side effect.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>The two benefits of a replay buffer listed on slide 9 are:</p></div>
+  <ol class="opts">
+    <li data-key="a">exact gradients and removal of the deadly triad</li>
+    <li data-key="b">stable targets and the removal of maximization bias</li>
+    <li data-key="c">on-policy data and much faster target network copies</li>
+    <li data-key="d">data reuse and fewer correlated samples per minibatch</li>
+  </ol>
+  <div class="solution"><p>Reuse (sample efficiency) and less temporal clustering. Stable targets come from the target network; maximization bias needs Double DQN; the triad remains.</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 11's setup (\(\hat v(L)=w\), \(\hat v(R)=2w\), γ = 0.9, α = 0.1, w = 10, the L→R transition replayed). Give w after <strong>three</strong> updates (a) recomputing the label 1.8w each time, (b) holding the label at 18.</p></div>
+  <div class="answers">
+    <label>(a) = <input data-answer="12.597" data-tol="0.002"></label>
+    <label>(b) = <input data-answer="12.168" data-tol="0.002"></label>
+  </div>
+  <div class="solution"><p>(a) \(w\leftarrow w+0.1(1.8w-w)=1.08w\): \(10\cdot1.08^3=12.597\). (b) \(w\leftarrow w+0.1(18-w)\): 10.8, 11.52, 12.168. The frozen label is approached, not chased.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which weights does the optimizer change in DQN?</p></div>
+  <ol class="opts">
+    <li data-key="a">only the online weights w; the target only copies</li>
+    <li data-key="b">only the target weights, since they produce the labels</li>
+    <li data-key="c">both sets, with the target using a smaller rate</li>
+    <li data-key="d">neither set; all weights change only by Polyak averaging</li>
+  </ol>
+  <div class="solution"><p>Slide 12: only w; \(\mathbf w^-\) changes only by copying or averaging, never by the optimizer.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>One scalar weight: online w = 1.5 (held fixed for this question), target \(w^-=0.5\), τ = 0.01. Give \(w^-\) after one and after two Polyak updates.</p></div>
+  <div class="answers">
+    <label>after 1 = <input data-answer="0.51"></label>
+    <label>after 2 = <input data-answer="0.5199" data-tol="0.0001"></label>
+  </div>
+  <div class="solution"><p>\(0.01(1.5)+0.99(0.5)=0.51\). Then \(0.01(1.5)+0.99(0.51)=0.5199\). The target creeps toward w about 1% of the gap per step.</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Same corridor and weights as the worked example (γ = 0.5). Moving L from position 1 hits the wall and stays at 1. Build the DQN label and TD error for rows (1, L, 0, 1) and (1, R, 0, 2).</p></div>
+  <div class="answers">
+    <label>label (1,L) = <input data-answer="0.1"></label>
+    <label>δ (1,L) = <input data-answer="-0.1"></label>
+    <label>label (1,R) = <input data-answer="0.15"></label>
+    <label>δ (1,R) = <input data-answer="-0.05"></label>
+  </div>
+  <div class="solution"><p>Target outputs at pos 1: (0.1, 0.2) → max 0.2 → label \(0.5(0.2)=0.10\); online \(\hat q(1,L)=0.2\), δ = −0.10. At pos 2: (0.2, 0.3) → label 0.15; online \(\hat q(1,R)=0.2\), δ = −0.05.</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>A bug drops the terminal mask. What label does row (3, R, +1, goal) get, and what TD error?</p></div>
+  <div class="answers">
+    <label>label = <input data-answer="1.25"></label>
+    <label>δ = <input data-answer="0.65"></label>
+  </div>
+  <div class="solution"><p>\(1+0.5\max(0.4,0.5)=1.25\) (target outputs for “position 4”). δ = 1.25 − 0.60 = 0.65 instead of 0.40. Check from slide 41: on a terminal row the label must equal r.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Minibatch = rows 2 and 3 only: (2, R, 0, 3) with label 0.20 and (3, R, +1, goal) with label 1.00. One step on the mean loss with α = 0.3 (so 0.15 per row), from \(\mathbf w_R=(0,0.2)\). New \(\mathbf w_R\) and new R prediction at position 2?</p></div>
+  <div class="answers">
+    <label>\(w_{R,1}\) = <input data-answer="0.03"></label>
+    <label>\(w_{R,2}\) = <input data-answer="0.32"></label>
+    <label>R at pos 2 = <input data-answer="0.67"></label>
+  </div>
+  <div class="solution"><p>Errors at the same weights: −0.20 (pos 2) and +0.40 (pos 3). Sum of δ·x: \(-0.2(1,2)+0.4(1,3)=(0.2,0.8)\). \(\mathbf w_R=(0,0.2)+0.15(0.2,0.8)=(0.03,0.32)\). Pos 2: \(0.03+0.64=0.67\).</p></div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Why does updating row 2 then row 3 give different weights from row 3 then row 2?</p></div>
+  <ol class="opts">
+    <li data-key="a">the labels are recomputed from the online network in between updates</li>
+    <li data-key="b">the step size α is halved after the very first update</li>
+    <li data-key="c">each TD error uses the weights left by the previous update</li>
+    <li data-key="d">the terminal row is skipped whenever it comes second in order</li>
+  </ol>
+  <div class="solution"><p>The labels stay fixed (from \(\mathbf w^-\)), but each prediction, and so each δ, is evaluated at the current weights. A minibatch step computes all errors at the same weights, so order doesn't matter there (slide 21).</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><strong>Spring 25 MT2 Q2a–b (16 pts, wrong arguments lose points).</strong> For value-function learning, how does (a) a replay buffer and (b) a target network affect bias, variance, non-stationary targets and correlated samples?</p></div>
+  <div class="solution">
+    <p><strong>(a) Replay buffer.</strong> <em>Correlated samples:</em> the main effect. Uniform minibatches from a large buffer mix far-apart transitions (official rubric: 5 pts). <em>Variance:</em> lower, since many decorrelated samples are averaged and data is reused (3 pts). <em>Bias:</em> old samples come from older, different policies, a possible bias (bonus point). <em>Non-stationary targets:</em> no direct effect (0 pts for claiming one).</p>
+    <p><strong>(b) Target network.</strong> <em>Non-stationary targets:</em> the whole point. Labels are held still between copies or move slowly with Polyak (8 pts). No direct effect on the other three.</p>
+    <p>Rubric details from the official solution <span class="src" title="Spring 25 MT2 Q2 solution (rubric is not in the slides)">🌐</span>; the mechanisms themselves are slides 7, pp. 7–12 and 24.</p>
+  </div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag exam">Exam-style</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p><strong>Spring 23 MT2 T/F style.</strong> Which statement is true?</p></div>
+  <ol class="opts">
+    <li data-key="a">Polyak averaging mainly handles the states outside the training distribution</li>
+    <li data-key="b">a replay buffer helps break correlations between consecutive training samples</li>
+    <li data-key="c">a target network removes the deadly triad from deep Q-learning</li>
+    <li data-key="d">replay buffers suit on-policy methods, as they reuse newest data</li>
+  </ol>
+  <div class="solution"><p>(b) is true (Spring 23 Q1a). (a) false: Polyak slows target motion. (c) false: the triad remains. (d) false: replayed data is from older policies, so replay suits off-policy learners (Spring 21 MT3 asked this as T/F: False).</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Enduro row of the ablation: replay+target 1006.3, replay only 831.4, target only 141.9, neither 29.1. Holding the other switch on, what does each component add?</p></div>
+  <div class="answers">
+    <label>replay adds = <input data-answer="864.4"></label>
+    <label>target net adds = <input data-answer="174.9"></label>
+  </div>
+  <div class="solution"><p>Replay (target on): 1006.3 − 141.9 = 864.4. Target (replay on): 1006.3 − 831.4 = 174.9. Like Breakout, replay looks bigger here; Seaquest reverses it. One game can't support a general ranking.</p></div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 39: “Replay matters more than fixed targets.” Supported, unsupported, or needs a narrower claim? Name two things a replication should report.</p></div>
+  <div class="solution"><p>Needs a narrower claim: the ranking reverses between Breakout and Seaquest. The table also reports the best of three learning rates and the highest average evaluation score, one run per cell. A replication should show separate evaluation episodes at matched checkpoints with several seeds and their spread, equal interaction/optimizer budgets and comparable tuning, and ideally one observation that separates the two explanations.</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><strong>Spring 25 MT2 Q3b (10 pts).</strong> Highway lane changing: 5 discrete actions, a 100 m × 3-lane observation window, and logged driving data already exist. Suggest an algorithm and justify it.</p></div>
+  <div class="solution">
+    <p><strong>DQN</strong> (or Double DQN): discrete, small action set → one output per action and an argmax (official: 5 pts).</p>
+    <p><strong>State:</strong> the window as an occupancy image/map, possibly a stack of the last few to capture motion, as Atari stacks four frames (2 pts).</p>
+    <p><strong>Data:</strong> off-policy, so put the logged transitions in the replay buffer or pre-train on them before online learning (3 pts). Reward: no collision + keeping speed. Mention a target network and ε-greedy exploration (safely, e.g. in simulation).</p>
+  </div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0014-deadly-triad-convergence.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0016-maximization-bias-double-dqn.html">Next: Maximization bias &amp; Double DQN →</a>
+</nav>
+
+</main>
+</body>
+</html>

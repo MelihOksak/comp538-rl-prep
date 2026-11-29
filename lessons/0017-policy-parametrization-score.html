@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L17 · Policy Parametrization &amp; Scores</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0017">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 17 of 19</p>
+  <h1>Policy-based RL: parametrizations, objectives &amp; the score function</h1>
+  <p class="meta">≈ 13 min read · 14 questions · Slides 8 (Policy Gradients), slides 2–28</p>
+  <nav class="lesson-nav">
+    <a href="0016-maximization-bias-double-dqn.html">← Prev: Maximization bias &amp; Double DQN</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <span class="spacer"></span>
+    <a href="0018-pg-theorem-reinforce.html">Next: PG theorem &amp; REINFORCE →</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#summary">Summary</a> · <a href="#formulae">Formulae</a> · <a href="#example">Worked example</a> · <a href="#recipe">Exam recipe</a> · <a href="#catches">Catches</a> · <a href="#questions">Questions</a>
+</nav>
+
+<p class="src-legend">No icon = in the slides. <span class="src" title="Sutton &amp; Barto, 2nd ed.">📖</span> = textbook only. <span class="src" title="Paper, other course or past exam">🌐</span> = other outside source.</p>
+
+<div class="box radar">
+  <span class="label">Exam radar</span>
+  <p><strong>“Derive \(\nabla\ln\pi\)” appears every time policy gradients are tested, for 10–15 points:</strong> Gaussian with linear mean (Spring 21 MT2 Q3a, 12 pts), Poisson with linear rate (Spring 25 MT2 Q1a, 10 pts), linear softmax (Fall 19 MT3 Q2, 15 pts). The exams often say “leave this to the end”. Master the recipe: <em>take the log, drop what has no θ, differentiate</em>. Also: “why policy-based / why stochastic?” in design questions.</p>
+</div>
+
+<h2 id="summary"><span class="num">1</span>Summary</h2>
+
+<h3>From implicit to explicit policies</h3>
+<p>Everything so far was <em>value-based</em> (critic) control: DP, MC/Sarsa/Q-learning, approximate Q-values. The policy was implicit: act (ε-)greedily on the values (<a href="../8%20-%20Policy%20Gradients.pdf#page=3">slide 3</a>). Now <strong>parameterize the policy directly</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=4">slide 4</a>):</p>
+\[\pi(a\mid s,\boldsymbol\theta)=\Pr\{A_t=a\mid S_t=s,\boldsymbol\theta_t=\boldsymbol\theta\}\]
+  \[\boldsymbol\theta_{t+1}=\boldsymbol\theta_t+\alpha\,\hat g,\quad\hat g\approx\nabla J(\boldsymbol\theta_t).\]
+<p>Pick a scalar performance \(J(\boldsymbol\theta)\) and do <em>gradient ascent</em> with a stochastic estimate from experience. These are policy-gradient or <strong>actor</strong> methods. Learn a value function too, to judge each choice, and you get <strong>actor-critic</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=6">slide 6</a>). For continuous actions π is a density.</p>
+
+<h3>Why bother?</h3>
+<p>(<a href="../8%20-%20Policy%20Gradients.pdf#page=5">slide 5</a>) <strong>Advantages:</strong> effective in high-dimensional or continuous action spaces; can learn stochastic policies; can use demonstrations directly; the policy class can encode prior knowledge; exploration is directly controllable; sometimes the policy is simpler than the values. <strong>Disadvantages:</strong> the gradient is hard to “tame”; typically converges to a <em>local</em> optimum; evaluating a policy is inefficient and <em>high variance</em>; sometimes the policy is harder to approximate.</p>
+
+<h3>Why stochastic policies?</h3>
+<ul>
+  <li><strong>Adversaries</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=8">slide 8</a>): in iterated rock-paper-scissors-lizard-Spock, any deterministic policy is exploited; uniform random is optimal (Nash equilibrium).</li>
+  <li><strong>Aliasing</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=9">slides 9–11</a>): two gray cells look identical through the features. A deterministic policy moves E in both or W in both, and one of those gets stuck forever. Value-based RL learns a near-deterministic (ε-)greedy policy and wanders long. The optimal stochastic policy moves E or W with probability 0.5 each and reaches the goal quickly; policy-based RL can learn it.</li>
+  <li><strong>Short corridor</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=12">slide 12</a>; S&amp;B Example 13.1): each step costs 1, the middle state reverses left/right, and all three states share features. Always-right and always-left never finish. The best shared probability of right is ≈ <strong>0.59</strong>, worth ≈ −11.6; ε-greedy versions score about −44 and −82.</li>
+</ul>
+
+<h3>Parametrizations</h3>
+<p><strong>Discrete: softmax over preferences</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=14">slide 14</a>): \(\pi(a\mid s,\boldsymbol\theta)=e^{h(s,a,\boldsymbol\theta)}/\sum_be^{h(s,b,\boldsymbol\theta)}\). With preference θ for right and 0 for left, \(\pi(\text{right})=e^\theta/(1+e^\theta)\); θ = 0 gives 50/50. <strong>Continuous: Gaussian</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=15">slide 15</a>): \(\pi(a\mid s,\boldsymbol\theta)=\frac{1}{\sigma\sqrt{2\pi}}\exp\!\big(-\frac{(a-\mu(s,\boldsymbol\theta))^2}{2\sigma^2}\big)\); a larger σ tries torques farther from the mean more often. Notation trap: μ here is the action mean, not deck 6's state distribution \(\mu^\pi\).</p>
+
+<h3>What to optimize</h3>
+<p>(<a href="../8%20-%20Policy%20Gradients.pdf#page=16">slide 16</a>) The expected return. Episodic: \(J_0(\boldsymbol\theta)=v^{\pi_\theta}(s_0)=\mathbb E_{\pi_\theta}[G_0]\). Continuing: average value \(J_{av}=\sum_s\mu^{\pi_\theta}(s)v^{\pi_\theta}(s)\) or average reward \(J_{ar}=\sum_s\mu^{\pi_\theta}(s)\sum_a\pi(a\mid s,\boldsymbol\theta)\mathcal R(s,a)\), with \(\mu^{\pi_\theta}\) the stationary distribution.</p>
+
+<h3>Optimizing without gradients, then with</h3>
+<p><strong>CEM</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=17">slide 17</a>): sample parameter vectors from a Gaussian, evaluate each controller, keep the top fraction, refit the Gaussian, repeat. What moves is the distribution over controller parameters. <strong>Finite differences</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=20">slide 20</a>): \(\partial J/\partial\theta_k\approx[J(\boldsymbol\theta+\varepsilon\mathbf u_k)-J(\boldsymbol\theta)]/\varepsilon\), using <em>one number per run</em> and wasting the states, actions and reward timing every run also contains. Both are black-box. Likelihood-ratio methods (vanilla PG; natural PG, named only) use that data (<a href="../8%20-%20Policy%20Gradients.pdf#page=19">slide 19</a>).</p>
+
+<h3>The likelihood-ratio trick (one step)</h3>
+<p>For a one-step MDP (<a href="../8%20-%20Policy%20Gradients.pdf#page=23">slide 23</a>), \(J=\sum_s\Pr\{S_0=s\}\sum_a\pi(a\mid s,\boldsymbol\theta)\mathcal R(s,a)\). The start distribution has no θ, so \(\nabla J=\sum_s\Pr\{S_0=s\}\sum_a\nabla\pi\,\mathcal R\). Multiply and divide by π, using \(\nabla\ln f=\nabla f/f\):</p>
+\[\begin{aligned}\nabla_{\boldsymbol\theta}J&=\sum_s\Pr\{S_0=s\}\sum_a\pi(a\mid s,\boldsymbol\theta)\,\nabla\ln\pi(a\mid s,\boldsymbol\theta)\,\mathcal R(s,a)\\&=\mathbb E_{\pi_\theta}\big[\nabla\ln\pi(A_0\mid S_0,\boldsymbol\theta)\,R_1\big].\end{aligned}\]
+<p>An expectation can be <strong>estimated by sampling</strong>, i.e. by acting; and nothing needs the model (<a href="../8%20-%20Policy%20Gradients.pdf#page=24">slide 24</a>). \(\nabla\ln\pi(a\mid s,\boldsymbol\theta)\) is the <strong>score function</strong> (eligibility vector), the same quantity maximum likelihood follows in supervised learning. Caveat: so far, one step only (lesson 18 extends it).</p>
+
+<h3>Scores you must know</h3>
+<p><strong>Linear softmax</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=25">slide 25</a>): \(\nabla\ln\pi(a\mid s)=\mathbf x(s,a)-\sum_b\pi(b\mid s)\mathbf x(s,b)\): the taken action's features minus their average. <strong>Gaussian, mean \(\boldsymbol\theta^\top\mathbf x(s)\), fixed σ</strong> (<a href="../8%20-%20Policy%20Gradients.pdf#page=28">slide 28</a>): \(\nabla\ln\pi=(a-\boldsymbol\theta^\top\mathbf x(s))\,\mathbf x(s)/\sigma^2\). With a positive weight, a step along it moves the mean toward the sampled action.</p>
+
+<h2 id="formulae"><span class="num">2</span>Important formulae</h2>
+<div class="formula">
+  <span class="label">Score functions</span>
+  \[\text{softmax: }\ \mathbf x(s,a)-\sum_b\pi(b\mid s,\boldsymbol\theta)\mathbf x(s,b)\]
+  \[\text{Gaussian: }\ \frac{(a-\boldsymbol\theta^\top\mathbf x(s))\,\mathbf x(s)}{\sigma^2}\]
+  \[p=\tfrac{e^\theta}{1+e^\theta}:\ \ \nabla\ln\pi(\text{up})=1-p,\ \ \nabla\ln\pi(\text{down})=-p\]
+  \[\tfrac{dp}{d\theta}=p(1-p)\]
+  <p class="note"><a href="../reference/formula-sheet-mt2.html#scores">Formula sheet: score table →</a></p>
+</div>
+<div class="formula">
+  <span class="label">One-step policy gradient</span>
+  \[\nabla J(\boldsymbol\theta)=\mathbb E_{\pi_\theta}\big[\nabla\ln\pi(A_0\mid S_0,\boldsymbol\theta)\,R_1\big]\]
+  \[\sum_a\pi(a\mid s)\nabla\ln\pi(a\mid s)=0\]
+</div>
+
+<h2 id="example"><span class="num">3</span>Worked example: the fork (slides 21–27)</h2>
+
+<figure class="world" role="img" aria-label="Start: up +2 to High, down +2 to Low. High: up +4, down +2 to End. Low: up +2, down 0 to End.">
+  <div class="track"><span class="k"></span><div class="cells labels"><div class="cell">Start</div><div class="cell"></div><div class="cell">2nd</div><div class="cell"></div></div></div>
+  <div class="track"><span class="k">up</span><div class="cells"><div class="cell"><span class="n">S</span></div><div class="cell"><span class="a">↗</span><span class="v">+2</span></div><div class="cell hot"><span class="n">High</span></div><div class="cell"><span class="v">up +4</span><span class="v">dn +2</span></div></div></div>
+  <div class="track"><span class="k">down</span><div class="cells"><div class="cell"><span class="n">S</span></div><div class="cell"><span class="a">↘</span><span class="v">+2</span></div><div class="cell cold"><span class="n">Low</span></div><div class="cell"><span class="v">up +2</span><span class="v">dn 0</span></div></div></div>
+  <figcaption>Two decisions, then the episode ends. Deterministic. γ = 1. All states look the same to the policy: preference θ for up, 0 for down, so \(p=\pi(\text{up})=e^\theta/(1+e^\theta)\) everywhere.</figcaption>
+</figure>
+
+<p><strong>Exact objective.</strong> Episodes: up-up (prob \(p^2\), \(G_0=6\)), up-down (\(p(1-p)\), 4), down-up (\((1-p)p\), 4), down-down (\((1-p)^2\), 2).</p>
+\[J(\theta)=6p^2+8p(1-p)+2(1-p)^2=2+4p\]
+\[\nabla J=4\frac{dp}{d\theta}=4p(1-p)\]
+  \[\text{at }\theta=0:\ \nabla J=1.\]
+<p>Up is better everywhere, so p → 1 and θ should increase: the gradient is positive. ✓</p>
+<p><strong>One decision by hand</strong> (start in High, θ = 0): up has probability ½, reward 4, score +½ → product \(4\cdot\tfrac12=2\); down: ½, reward 2, score −½ → −1. \(\nabla J=\sum_a\pi(a)\mathcal R(a)\nabla\ln\pi(a)=\tfrac12(2)+\tfrac12(-1)=\tfrac12\) (generally \(2p(1-p)\)). <strong>One sample gives 2 or −1; neither is the gradient, but their average is.</strong> Both rewards are positive, so each sample pushes toward whatever was taken; only the average favours up.</p>
+
+<h2 id="recipe"><span class="num">4</span>Exam recipe: derive any score</h2>
+<ol>
+  <li>Write \(\ln\pi(a\mid s,\boldsymbol\theta)\) and simplify (log of product → sum).</li>
+  <li>Drop every term without θ (constants like \(\ln a!\), \(\ln\sigma\sqrt{2\pi}\)).</li>
+  <li>Differentiate with the chain rule through whatever depends on θ (mean, rate, preference): \(\nabla_{\boldsymbol\theta}(\boldsymbol\theta^\top\mathbf x)=\mathbf x\).</li>
+  <li>Sanity check: \(\sum_a\pi(a)\nabla\ln\pi(a)=0\) (or \(\int\) for densities).</li>
+  <li>Plug numbers only at the end; keep vectors as “scalar × feature vector”.</li>
+</ol>
+
+<h2 id="catches"><span class="num">5</span>The catches</h2>
+<ol class="catches">
+  <li><strong>Gradient <em>ascent</em></strong>: \(\boldsymbol\theta+\alpha\hat g\). We maximize J.</li>
+  <li><strong>Softmax score = feature − <em>average</em> feature</strong>, not just the feature.</li>
+  <li><strong>Gaussian score has \(\sigma^2\)</strong> in the denominator, and \((a-\mu)\), not \((\mu-a)\).</li>
+  <li><strong>A single sample is not the gradient</strong>; only the expectation is.</li>
+  <li><strong>The start distribution and the model have no θ</strong>, which is why PG is model-free.</li>
+  <li><strong>μ is overloaded:</strong> action mean (deck 8) vs state distribution (deck 6).</li>
+  <li><strong>Deterministic policies can be strictly worse</strong> under aliasing or adversaries.</li>
+  <li><strong>PG converges to a local optimum</strong> with high-variance estimates.</li>
+  <li><strong>Finite differences use one number per run</strong>; likelihood-ratio PG also uses states, actions and reward timing.</li>
+</ol>
+
+<div class="box source">
+  <span class="label">Primary source</span>
+  <p><a href="../8%20-%20Policy%20Gradients.pdf#page=2">Slides 8, slides 2–28</a> (PDF pages 2–28). Sutton &amp; Barto <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=344">§13.1 Policy approximation and its advantages</a> (p. 322, Example 13.1 short corridor) and Exercises 13.3 (p. 329) and 13.4 (p. 336) on scores <span class="src" title="Sutton &amp; Barto Exercise 13.3 (softmax score, p. 329) and 13.4 (Gaussian score, p. 336)">📖</span>. Second explanation: <a href="https://www.davidsilver.uk/teaching/">David Silver, Lecture 7</a> <span class="src" title="David Silver, UCL RL course, Lecture 7: Policy Gradient (deck 8 borrows its examples)">🌐</span>.</p>
+</div>
+
+<div class="box ask">
+  <span class="label">Stuck?</span>
+  <p>Ask Claude for an unfamiliar policy (exponential, Bernoulli-logistic, Gaussian with a learned σ) and derive its score. Have Claude check each step of the recipe.</p>
+</div>
+
+<h2 id="questions"><span class="num">6</span>Questions</h2>
+<p class="legend">★ warm-up · ★★ core · ★★★ exam-level. <strong>Definition</strong> = recall, <strong>Intuition</strong> = explain why, <strong>Apply</strong> = compute, <strong>Exam-style</strong> = past-paper format.</p>
+<div class="quiz-bar"></div>
+
+<!-- Q1 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q1</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>An <em>actor-critic</em> method:</p></div>
+  <ol class="opts">
+    <li data-key="a">learns only Q-values and acts greedily with respect to them</li>
+    <li data-key="b">learns only the policy, with no value function at all</li>
+    <li data-key="c">plans with a learned model, then extracts a greedy policy</li>
+    <li data-key="d">learns a policy plus a value function judging its actions</li>
+  </ol>
+  <div class="solution"><p>Slide 6: actor = learned policy; critic = learned value function used to judge each action. (a) is value-based (critic only); (b) is pure policy-based (actor only).</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In the aliased gridworld, why is the best policy stochastic?</p></div>
+  <ol class="opts">
+    <li data-key="a">the gray cells look identical, and any fixed move traps one</li>
+    <li data-key="b">the transitions are random, so randomizing actions averages out the noise</li>
+    <li data-key="c">stochastic policies always have higher value than deterministic ones in grids</li>
+    <li data-key="d">ε-greedy exploration needs randomness, so the final policy keeps some too</li>
+  </ol>
+  <div class="solution"><p>The features can't tell the gray cells apart, so a deterministic policy must take the same move in both, and one direction leads to getting stuck. Moving E/W with probability 0.5 reaches the money quickly. In a fully observed MDP a deterministic optimal policy exists (c is false).</p></div>
+</div>
+
+<!-- Q3 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag app">Apply</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Two actions, preference θ for up and 0 for down, θ = ln 3. Give \(p=\pi(\text{up})\), the score of up, and the score of down.</p></div>
+  <div class="answers">
+    <label>p = <input data-answer="0.75"></label>
+    <label>\(\nabla\ln\pi(\text{up})\) = <input data-answer="0.25"></label>
+    <label>\(\nabla\ln\pi(\text{down})\) = <input data-answer="-0.75"></label>
+  </div>
+  <div class="solution"><p>\(p=3/(1+3)=0.75\). Softmax score = feature − average feature: up \(1-p=0.25\), down \(0-p=-0.75\). Check: \(0.75(0.25)+0.25(-0.75)=0\) ✓. The likelier action has the smaller score.</p></div>
+</div>
+
+<!-- Q4 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>The fork, γ = 1, at θ = ln 3 (p = 0.75). Give \(J(\theta)\) and \(\nabla J(\theta)\).</p></div>
+  <div class="answers">
+    <label>J = <input data-answer="5"></label>
+    <label>∇J = <input data-answer="0.75"></label>
+  </div>
+  <div class="solution"><p>\(J=2+4p=5\). \(\nabla J=4p(1-p)=4(0.75)(0.25)=0.75\). Still positive (up is better) but smaller than at θ = 0: softmax saturates as p → 1.</p></div>
+</div>
+
+<!-- Q5 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q5</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>One decision from High (up +4, down +2) at p = 0.75. Compute \(\sum_a\pi(a)\mathcal R(a)\nabla\ln\pi(a)\), and the two single-sample values \(\mathcal R(a)\nabla\ln\pi(a)\).</p></div>
+  <div class="answers">
+    <label>gradient = <input data-answer="0.375"></label>
+    <label>sample if up = <input data-answer="1"></label>
+    <label>sample if down = <input data-answer="-1.5"></label>
+  </div>
+  <div class="solution"><p>Up: \(4(0.25)=1\). Down: \(2(-0.75)=-1.5\). Gradient: \(0.75(1)+0.25(-1.5)=0.375=2p(1-p)\).</p></div>
+</div>
+
+<!-- Q6 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6</span><span class="tag app">Apply</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p>Linear softmax, θ = (0, 0), three actions with \(\mathbf x(s,a_1)=(1,0)\), \(\mathbf x(s,a_2)=(0,1)\), \(\mathbf x(s,a_3)=(1,1)\). Give the score vector for \(a_3\) and for \(a_1\).</p></div>
+  <div class="answers">
+    <label>\(a_3\): 1st = <input data-answer="1/3"></label>
+    <label>\(a_3\): 2nd = <input data-answer="1/3"></label>
+    <label>\(a_1\): 1st = <input data-answer="1/3"></label>
+    <label>\(a_1\): 2nd = <input data-answer="-2/3"></label>
+  </div>
+  <div class="solution"><p>θ = 0 → all preferences 0 → π uniform (1/3 each). Average feature \(=\tfrac13[(1,0)+(0,1)+(1,1)]=(\tfrac23,\tfrac23)\). \(a_3\): \((1,1)-(\tfrac23,\tfrac23)=(\tfrac13,\tfrac13)\). \(a_1\): \((1,0)-(\tfrac23,\tfrac23)=(\tfrac13,-\tfrac23)\).</p></div>
+</div>
+
+<!-- Q7 -->
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Gaussian policy, mean \(\boldsymbol\theta^\top\mathbf x(s)\), σ = 0.5. θ = (1, −1), \(\mathbf x(s)=(2,1)\), sampled action a = 1.5. Give the score vector.</p></div>
+  <div class="answers">
+    <label>1st = <input data-answer="4"></label>
+    <label>2nd = <input data-answer="2"></label>
+  </div>
+  <div class="solution"><p>μ = 2 − 1 = 1. \((a-\mu)\mathbf x/\sigma^2=0.5(2,1)/0.25=(4,2)\). With a positive weight the mean moves toward 1.5.</p></div>
+</div>
+
+<!-- Q8 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q8</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span></div>
+  <div class="q-text"><p><strong>Spring 21 MT2 Q3a (12 pts).</strong> A pendulum policy is Gaussian with mean \(\mathbf w^\top\mathbf f(s)\) and fixed σ. Derive \(\nabla_{\mathbf w}\ln\pi(a\mid s,\mathbf w)\).</p></div>
+  <div class="solution">
+    <p>\(\ln\pi=-\ln(\sigma\sqrt{2\pi})-\dfrac{(a-\mathbf w^\top\mathbf f(s))^2}{2\sigma^2}\).</p>
+    <p>The first term has no w. Chain rule on the second: \(\nabla_{\mathbf w}\Big[-\dfrac{(a-\mathbf w^\top\mathbf f)^2}{2\sigma^2}\Big]=-\dfrac{2(a-\mathbf w^\top\mathbf f)}{2\sigma^2}\cdot(-\mathbf f)=\dfrac{(a-\mathbf w^\top\mathbf f(s))}{\sigma^2}\mathbf f(s)\).</p>
+    <p>(The printed exam had typos in the density; all reasonable variants were accepted.)</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q9</span><span class="tag exam">Exam-style</span><span class="lvl">★★★</span><span class="src" title="The Poisson policy is not in the slides: Spring 25 MT2 Q1a">🌐</span></div>
+  <div class="q-text"><p><strong>Spring 25 MT2 Q1a (10 pts).</strong> Requests sent \(a\in\{0,1,2,\dots\}\) follow a Poisson policy \(\pi(a\mid s)=\lambda^ae^{-\lambda}/a!\) with \(\lambda(s)=\boldsymbol\theta^\top\mathbf f(s)\). Show \(\nabla_{\boldsymbol\theta}\ln\pi=\dfrac{a\,\mathbf f(s)}{\boldsymbol\theta^\top\mathbf f(s)}-\mathbf f(s)\). Then evaluate it for \(\boldsymbol\theta^\top\mathbf f=1\), a = 5, \(\mathbf f=(9,6,1)\).</p></div>
+  <div class="solution">
+    <p>\(\ln\pi=a\ln(\boldsymbol\theta^\top\mathbf f)-\boldsymbol\theta^\top\mathbf f-\ln a!\). Drop \(\ln a!\). Differentiate: \(a\cdot\dfrac{\mathbf f}{\boldsymbol\theta^\top\mathbf f}-\mathbf f\). ✓</p>
+    <p>Numbers: \(5\mathbf f/1-\mathbf f=4\mathbf f=(36,24,4)\). (The official solution has a sign typo at this step.) Sanity check: \(\mathbb E[a]=\lambda\), so \(\mathbb E[\text{score}]=\lambda\mathbf f/\lambda-\mathbf f=0\) ✓.</p>
+  </div>
+</div>
+
+<!-- Q10 -->
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>For a continuing task, slide 16 suggests optimizing:</p></div>
+  <ol class="opts">
+    <li data-key="a">the value of one fixed start state, \(v^{\pi_\theta}(s_0)\)</li>
+    <li data-key="b">the largest single reward the policy ever obtains</li>
+    <li data-key="c">the average value or average reward under \(\mu^{\pi_\theta}\)</li>
+    <li data-key="d">the total undiscounted return of a single episode</li>
+  </ol>
+  <div class="solution"><p>Continuing tasks have no start state or episode end, so use \(J_{av}=\sum_s\mu^{\pi_\theta}(s)v^{\pi_\theta}(s)\) or \(J_{ar}=\sum_s\mu^{\pi_\theta}(s)\sum_a\pi\mathcal R\), weighted by the stationary distribution.</p></div>
+</div>
+
+<!-- Q11 -->
+<div class="q" data-type="mcq" data-answer="b">
+  <div class="q-head"><span class="q-num">Q11</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>Slide 20 asks what finite-difference PG uses from each run. The answer:</p></div>
+  <ol class="opts">
+    <li data-key="a">every state and action, weighted by the score function</li>
+    <li data-key="b">one number per run, ignoring states, actions and timing</li>
+    <li data-key="c">the TD error at each step, from a critic</li>
+    <li data-key="d">the gradient of the transition model at each step</li>
+  </ol>
+  <div class="solution"><p>Each run gives one J estimate; the rest of the trajectory is thrown away. That's why it's “black-box” and why likelihood-ratio methods, which use the score at every action, can be more data-efficient.</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="q" data-type="mcq" data-answer="a">
+  <div class="q-head"><span class="q-num">Q12</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>In the cross-entropy method, what changes from one iteration to the next?</p></div>
+  <ol class="opts">
+    <li data-key="a">the Gaussian sampling distribution over controller parameters</li>
+    <li data-key="b">the policy's action probabilities via the score</li>
+    <li data-key="c">the value function used to rank controllers</li>
+    <li data-key="d">the reward function, refit to top controllers</li>
+  </ol>
+  <div class="solution"><p>Sample parameter vectors, evaluate, keep the elite fraction, refit the mean and spread: the distribution over candidate parameters moves (slide 17). No gradients, no values.</p></div>
+</div>
+
+<!-- Q13 -->
+<div class="q" data-type="mcq" data-answer="d">
+  <div class="q-head"><span class="q-num">Q13</span><span class="tag def">Definition</span><span class="lvl">★</span></div>
+  <div class="q-text"><p>Which is listed on slide 5 as a <em>disadvantage</em> of policy-based RL?</p></div>
+  <ol class="opts">
+    <li data-key="a">it cannot handle any continuous or high-dimensional action spaces</li>
+    <li data-key="b">it can never represent a stochastic policy at all</li>
+    <li data-key="c">it always needs a model of the transition dynamics</li>
+    <li data-key="d">it typically finds only local optima with high-variance estimates</li>
+  </ol>
+  <div class="solution"><p>Local rather than global optima; inefficient, high-variance policy evaluation; a hard-to-tame gradient. (a) and (b) are its <em>advantages</em> reversed; (c) is false: the score makes it model-free.</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14</span><span class="tag int">Intuition</span><span class="lvl">★★</span></div>
+  <div class="q-text"><p>In the one-step derivation, why does \(\nabla J\) contain no derivative of the start-state distribution or of the model, and why does that matter in practice?</p></div>
+  <div class="solution"><p>\(\Pr\{S_0=s\}\) and \(\mathcal R(s,a)\) don't depend on θ, only π does, so only \(\nabla\pi\) appears. Rewriting \(\nabla\pi=\pi\nabla\ln\pi\) turns the sum into an expectation under the policy. So we can estimate the gradient from sampled experience (act, observe R, multiply by the score) with no model and no knowledge of the state distribution.</p></div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0016-maximization-bias-double-dqn.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="0018-pg-theorem-reinforce.html">Next: PG theorem &amp; REINFORCE →</a>
+</nav>
+
+</main>
+</body>
+</html>
