@@ -14,13 +14,13 @@
 <main>
 
 <header>
-  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 14 of 19</p>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 14 of 19</p>
   <h1>Does it converge? TD fixed points &amp; the deadly triad</h1>
   <p class="meta">≈ 12 min read · 14 questions · Slides 6 (Function Approximation), slides 22–42</p>
   <nav class="lesson-nav">
     <a href="0013-linear-value-approximation.html">← Prev: Linear value approximation</a>
     <a href="../index.html">Course index</a>
-    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
     <span class="spacer"></span>
     <a href="0015-dqn-replay-target-network.html">Next: DQN →</a>
   </nav>
@@ -105,7 +105,7 @@
 <div class="formula">
   <span class="label">TD fixed point (linear, expected update = 0)</span>
   \[\mathbb E_{\mu}\Big[\big(R_{t+1}+\gamma\mathbf w^\top\mathbf x(S_{t+1})-\mathbf w^\top\mathbf x(S_t)\big)\mathbf x(S_t)\Big]=\mathbf 0\]
-  <p class="note">The best fit instead minimises \(\sum_s\mu(s)[v^\pi(s)-\mathbf w^\top\mathbf x(s)]^2\). <a href="../reference/formula-sheet-mt2.html#convergence-fa">Formula sheet →</a></p>
+  <p class="note">The best fit instead minimises \(\sum_s\mu(s)[v^\pi(s)-\mathbf w^\top\mathbf x(s)]^2\). <a href="../reference/formula-sheet.html#convergence-fa">Formula sheet →</a></p>
 </div>
 <div class="formula">
   <span class="label">Two-state experiment, balanced (γ, α general)</span>

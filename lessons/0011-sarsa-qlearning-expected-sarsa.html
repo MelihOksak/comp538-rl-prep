@@ -14,13 +14,13 @@
 <main>
 
 <header>
-  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 11 of 19</p>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 11 of 19</p>
   <h1>SARSA, Q-learning &amp; Expected SARSA: three targets</h1>
   <p class="meta">≈ 12 min read · 14 questions · Slides 5 (Model-Free Control), slides 14–24</p>
   <nav class="lesson-nav">
     <a href="0010-mc-control-epsilon-greedy.html">← Prev: MC control &amp; ε-greedy</a>
     <a href="../index.html">Course index</a>
-    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
     <span class="spacer"></span>
     <a href="0012-convergence-cliff-regret.html">Next: Convergence, cliff walking &amp; regret →</a>
   </nav>
@@ -83,7 +83,7 @@
   \[U^{\text{SARSA}}_t=R_{t+1}+\gamma Q(S_{t+1},A_{t+1})\]
   \[U^{\text{Exp}}_t=R_{t+1}+\gamma\sum_a\pi(a\mid S_{t+1})Q(S_{t+1},a)\]
   \[U^{\text{QL}}_t=R_{t+1}+\gamma\max_aQ(S_{t+1},a)\]
-  <p class="note">Terminal \(S_{t+1}\): \(U_t=R_{t+1}\) for all three. <a href="../reference/formula-sheet-mt2.html#sarsa-ql">Formula sheet →</a></p>
+  <p class="note">Terminal \(S_{t+1}\): \(U_t=R_{t+1}\) for all three. <a href="../reference/formula-sheet.html#sarsa-ql">Formula sheet →</a></p>
 </div>
 
 <div class="formula">

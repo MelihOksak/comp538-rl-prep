@@ -1,4 +1,4 @@
-/* COMP538 MT1 prep — shared stylesheet for every lesson and reference page. */
+/* COMP538 RL lessons — shared stylesheet for every lesson and reference page. */
 
 :root {
   --bg: #fffff8;
@@ -455,11 +455,6 @@ ol.lesson-list .p { font-family: var(--sans); font-size: 0.75rem; color: var(--m
 .box.beyond { border-left: 3px solid var(--catch); background: var(--catch-soft); }
 .src-legend { font-family: var(--sans); font-size: 0.78rem; color: var(--muted); }
 
-/* Collapsible past-midterm section on the index */
-details.mt1 { margin: 2.5rem 0 1rem; border-top: 1px solid var(--rule); padding-top: 0.5rem; }
-details.mt1 > summary { cursor: pointer; color: var(--muted); }
-details.mt1 > summary h2 { margin: 0.6rem 0; }
-
 /* ---------- Print ---------- */
 
 @media print {
@@ -473,6 +468,5 @@ details.mt1 > summary h2 { margin: 0.6rem 0; }
   .solution { display: none !important; }
   body.print-solutions .solution { display: block !important; }
   a { color: inherit; text-decoration: none; }
-  details.mt1 { display: block; }
   .src[title]::after { content: " (" attr(title) ")"; font-size: 0.85em; color: var(--muted); }
 }

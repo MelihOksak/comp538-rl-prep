@@ -14,13 +14,13 @@
 <main>
 
 <header>
-  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 18 of 19</p>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 18 of 19</p>
   <h1>The policy gradient theorem &amp; REINFORCE</h1>
   <p class="meta">≈ 12 min read · 14 questions · Slides 8 (Policy Gradients), slides 29–45</p>
   <nav class="lesson-nav">
     <a href="0017-policy-parametrization-score.html">← Prev: Policy parametrization &amp; scores</a>
     <a href="../index.html">Course index</a>
-    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
     <span class="spacer"></span>
     <a href="0019-baselines-advantage-critic.html">Next: Baselines, advantage &amp; critics →</a>
   </nav>
@@ -88,12 +88,12 @@
 <div class="formula">
   <span class="label">Policy gradient theorem</span>
   \[\nabla J(\boldsymbol\theta)=\mathbb E_\pi\Big[\sum_t\gamma^t\,q^\pi(S_t,A_t)\,\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\Big]\]
-  <p class="note"><a href="../reference/formula-sheet-mt2.html#pg-theorem">Formula sheet →</a></p>
+  <p class="note"><a href="../reference/formula-sheet.html#pg-theorem">Formula sheet →</a></p>
 </div>
 <div class="formula">
   <span class="label">REINFORCE</span>
   \[\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha\,\gamma^tG_t\,\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\quad(t=0,\dots,T-1)\]
-  <p class="note">Per-episode: \(\hat g=\sum_t\gamma^tG_t\nabla\ln\pi(A_t\mid S_t)\), then \(\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha\hat g\). <a href="../reference/formula-sheet-mt2.html#reinforce">Formula sheet →</a></p>
+  <p class="note">Per-episode: \(\hat g=\sum_t\gamma^tG_t\nabla\ln\pi(A_t\mid S_t)\), then \(\boldsymbol\theta\leftarrow\boldsymbol\theta+\alpha\hat g\). <a href="../reference/formula-sheet.html#reinforce">Formula sheet →</a></p>
 </div>
 
 <h2 id="example"><span class="num">3</span>Worked example: one REINFORCE episode (slide 41)</h2>

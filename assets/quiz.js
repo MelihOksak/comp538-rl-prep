@@ -1,5 +1,5 @@
 /*
-  COMP538 MT1 prep — shared quiz component + math rendering.
+  COMP538 RL lessons — shared quiz component + math rendering.
 
   Load after KaTeX and its auto-render extension (all with `defer`).
   Math: write \( inline \) and \[ display \] in the HTML.

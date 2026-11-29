@@ -14,7 +14,7 @@
 <main>
 
 <header>
-  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 9 of 9 · Bonus</p>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 9 of 19 · Bonus</p>
   <h1>Bonus: SARSA &amp; Q-learning</h1>
   <p class="meta">≈ 12 min read · 13 questions · Beyond slides 0–4 (see Slides 3, p. 33 for the link)</p>
   <nav class="lesson-nav">
@@ -22,7 +22,7 @@
     <a href="../index.html">Course index</a>
     <a href="../reference/formula-sheet.html">Formula sheet</a>
     <span class="spacer"></span>
-    <a href="0010-mc-control-epsilon-greedy.html">MT2 → Lesson 10: MC control →</a>
+    <a href="0010-mc-control-epsilon-greedy.html">Next: MC control &amp; ε-greedy →</a>
   </nav>
 </header>
 
@@ -32,7 +32,7 @@
 
 <div class="box radar" style="border-left-color: var(--catch); background: var(--catch-soft);">
   <span class="label">Beyond the slides</span>
-  <p><strong>This topic is not in the Fall 2026 slides 0–4.</strong> Deck 3 ends by saying “Q-learning uses sampled transitions for this kind of target”, and deck 4 says the next topic is control with learned action values. Even so, <strong>every past MT1 had one of these update tables</strong>: Fall 19 Q3 (SARSA, 25 pts), Spring 21 Q3c (TD updates on Q, 16 pts), Spring 23 Q3c (Q-learning, 8 pts) and Spring 25 Q3d (SARSA, 10 pts). The mechanics are a small step from TD(0), so this lesson makes sure a surprise table costs you nothing. If time is short, do the worked example and Q9–Q12.</p>
+  <p><strong>This topic is not in the Fall 2026 slides 0–4.</strong> Deck 3 ends by saying “Q-learning uses sampled transitions for this kind of target”, and deck 4 says the next topic is control with learned action values. Even so, <strong>every past MT1 had one of these update tables</strong>: Fall 19 Q3 (SARSA, 25 pts), Spring 21 Q3c (TD updates on Q, 16 pts), Spring 23 Q3c (Q-learning, 8 pts) and Spring 25 Q3d (SARSA, 10 pts). The mechanics are a small step from TD(0), so this lesson makes sure a surprise table costs you nothing. If time is short, do the worked example and Q9–Q12. Slides 5 later cover this properly: see <a href="0011-sarsa-qlearning-expected-sarsa.html">lesson 11</a>.</p>
 </div>
 
 <h2 id="summary"><span class="num">1</span>Summary</h2>
@@ -94,7 +94,8 @@
 
 <div class="formula">
   <span class="label">ε-greedy and greedy extraction</span>
-  \[\pi(a\mid s)=\begin{cases}1-\varepsilon+\dfrac{\varepsilon}{|\mathcal{A}(s)|} & a=\arg\max_{a'}Q(s,a')\\[6pt] \dfrac{\varepsilon}{|\mathcal{A}(s)|} & \text{otherwise}\end{cases}\qquad \pi_{\text{greedy}}(s)=\arg\max_a Q(s,a)\]
+  \[\pi(a\mid s)=\begin{cases}1-\varepsilon+\dfrac{\varepsilon}{|\mathcal{A}(s)|} & a=\arg\max_{a'}Q(s,a')\\[6pt] \dfrac{\varepsilon}{|\mathcal{A}(s)|} & \text{otherwise}\end{cases}\]
+  \[\pi_{\text{greedy}}(s)=\arg\max_a Q(s,a)\]
 </div>
 
 <h2 id="example"><span class="num">3</span>Worked example: same episode, two methods</h2>
@@ -343,7 +344,7 @@
   <a href="../index.html">Course index</a>
   <a href="../reference/formula-sheet.html">Formula sheet</a>
   <span class="spacer"></span>
-  <a href="../index.html">Back to course index →</a>
+  <a href="0010-mc-control-epsilon-greedy.html">Next: MC control &amp; ε-greedy →</a>
 </nav>
 
 </main>

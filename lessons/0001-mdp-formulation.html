@@ -14,7 +14,7 @@
 <main>
 
 <header>
-  <p class="kicker">COMP438/538 · Midterm 1 prep · Lesson 1 of 9</p>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 1 of 19</p>
   <h1>Turning a problem into an MDP</h1>
   <p class="meta">≈ 12 min read · 13 questions · Slides 1 (Introduction) and 2 (MDPs, pp. 1–12)</p>
   <nav class="lesson-nav">
@@ -69,7 +69,7 @@
   <li><strong>Stationary vs non-stationary.</strong> Do the rewards or dynamics for a given state change over time? If they depend on something you left out of the state (time, “already explored”), the problem looks non-stationary. Putting that thing in the state makes it stationary again.</li>
   <li><strong>Model known?</strong> If the full \(\mathcal{T}\) and \(\mathcal{R}\) are known, use dynamic programming. Otherwise use RL, which learns from samples.</li>
   <li><strong>Terminating episodes?</strong> Monte Carlo needs them. Temporal-difference methods don't.</li>
-  <li><strong>Size and type of the state space.</strong> Small and discrete means a tabular method works. Large or continuous means function approximation (beyond MT1 scope, but you may be asked to argue it).</li>
+  <li><strong>Size and type of the state space.</strong> Small and discrete means a tabular method works. Large or continuous means function approximation (<a href="0013-linear-value-approximation.html">lesson 13</a>; you may be asked to argue it).</li>
 </ul>
 
 <h2 id="formulae"><span class="num">2</span>Important formulae</h2>

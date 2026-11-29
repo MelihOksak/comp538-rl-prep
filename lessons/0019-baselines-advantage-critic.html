@@ -14,13 +14,13 @@
 <main>
 
 <header>
-  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 19 of 19</p>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 19 of 19</p>
   <h1>Baselines, the advantage &amp; the step to a critic</h1>
   <p class="meta">≈ 12 min read · 14 questions · Slides 8 (Policy Gradients), slides 46–55</p>
   <nav class="lesson-nav">
     <a href="0018-pg-theorem-reinforce.html">← Prev: PG theorem &amp; REINFORCE</a>
     <a href="../index.html">Course index</a>
-    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
     <span class="spacer"></span>
     <a href="../index.html">Back to course index →</a>
   </nav>
@@ -86,13 +86,13 @@
   <span class="label">Baseline (any action-independent b)</span>
   \[\hat g=\sum_t\gamma^t[G_t-b(S_t)]\nabla\ln\pi(A_t\mid S_t,\boldsymbol\theta)\]
   \[\sum_a\pi(a\mid s)\nabla\ln\pi(a\mid s)=0\]
-  <p class="note"><a href="../reference/formula-sheet-mt2.html#baseline">Formula sheet →</a></p>
+  <p class="note"><a href="../reference/formula-sheet.html#baseline">Formula sheet →</a></p>
 </div>
 <div class="formula">
   <span class="label">Advantage and TD error</span>
   \[A^\pi(s,a)=q^\pi(s,a)-v^\pi(s)\]
   \[\delta_t=R_{t+1}+\gamma\hat v(S_{t+1},\mathbf w)-\hat v(S_t,\mathbf w)\]
-  <p class="note"><a href="../reference/formula-sheet-mt2.html#critic">Formula sheet →</a></p>
+  <p class="note"><a href="../reference/formula-sheet.html#critic">Formula sheet →</a></p>
 </div>
 <div class="formula">
   <span class="label">One-step actor-critic, linear critic <span class="src" title="Sutton &amp; Barto §13.5, p. 332">📖</span></span>
@@ -335,7 +335,7 @@
   <a href="0018-pg-theorem-reinforce.html">← Prev</a>
   <a href="../index.html">Course index</a>
   <span class="spacer"></span>
-  <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet →</a>
+  <a href="../reference/formula-sheet.html">Formula sheet →</a>
 </nav>
 
 </main>

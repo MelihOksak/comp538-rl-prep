@@ -14,13 +14,13 @@
 <main>
 
 <header>
-  <p class="kicker">COMP438/538 · Midterm 2 prep · Lesson 13 of 19</p>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 13 of 19</p>
   <h1>Value function approximation: gradient MC &amp; semi-gradient TD</h1>
   <p class="meta">≈ 13 min read · 14 questions · Slides 6 (Function Approximation), slides 2–22</p>
   <nav class="lesson-nav">
     <a href="0012-convergence-cliff-regret.html">← Prev: Convergence, cliff walking &amp; regret</a>
     <a href="../index.html">Course index</a>
-    <a href="../reference/formula-sheet-mt2.html">MT2 formula sheet</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
     <span class="spacer"></span>
     <a href="0014-deadly-triad-convergence.html">Next: The deadly triad →</a>
   </nav>
@@ -78,7 +78,7 @@
   <span class="label">Generic update</span>
   \[\mathbf w\leftarrow\mathbf w+\alpha\,[U_t-\hat v(S_t,\mathbf w)]\,\nabla\hat v(S_t,\mathbf w)\]
   \[U_t^{\text{MC}}=G_t,\quad U_t^{\text{TD}}=R_{t+1}+\gamma\hat v(S_{t+1},\mathbf w)\]
-  <p class="note"><a href="../reference/formula-sheet-mt2.html#semi-grad">Formula sheet →</a></p>
+  <p class="note"><a href="../reference/formula-sheet.html#semi-grad">Formula sheet →</a></p>
 </div>
 
 <div class="formula">
@@ -89,7 +89,7 @@
 <div class="formula">
   <span class="label">Action values (linear)</span>
   \[\mathbf w\leftarrow\mathbf w+\alpha\,[U_t-\mathbf w^\top\mathbf x(S_t,A_t)]\,\mathbf x(S_t,A_t)\]
-  <p class="note">Sarsa: \(U=R+\gamma\hat q(S',A')\). Q-learning: \(U=R+\gamma\max_a\hat q(S',a)\). Terminal: \(U=R\). <a href="../reference/formula-sheet-mt2.html#q-approx">Formula sheet →</a></p>
+  <p class="note">Sarsa: \(U=R+\gamma\hat q(S',A')\). Q-learning: \(U=R+\gamma\max_a\hat q(S',a)\). Terminal: \(U=R\). <a href="../reference/formula-sheet.html#q-approx">Formula sheet →</a></p>
 </div>
 
 <h2 id="example"><span class="num">3</span>Worked example: two weights, three states (slides 14–16)</h2>
