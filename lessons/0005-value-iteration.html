@@ -215,7 +215,8 @@
     <li data-key="c">Value iteration, because policy iteration cannot handle more than two actions</li>
     <li data-key="d">Policy iteration, because value iteration needs the model and it doesn't</li>
   </ol>
-  <div class="solution"><p>Each VI sweep compares all 500 actions at every state (cost ≈ \(|\mathcal{S}|^2|\mathcal{A}|\)). PI's evaluation only follows the current action, and all actions are compared only at the (few) improvement steps. With just 20 states, an exact \(|\mathcal{S}|^3\) solve is also cheap. (d) is false: both need the model.</p></div>
+  <div class="solution"><p>Each VI sweep compares all 500 actions at every state (cost ≈ \(|\mathcal{S}|^2|\mathcal{A}|\)). PI's evaluation only follows the current action, and all actions are compared only at the (few) improvement steps. With just 20 states, an exact \(|\mathcal{S}|^3\) solve is also cheap. (d) is false: both need the model.</p>
+    <p>In numbers: one VI sweep costs about \(20\cdot500\cdot20=200{,}000\) multiply-adds (state × action × next state). One PI evaluation sweep costs \(20\cdot20=400\), because the fixed policy picks one action per state. An exact solve costs about \(20^3=8{,}000\). PI pays the 200,000 only at improvement steps, and it usually needs just a few of them.</p></div>
 </div>
 
 <!-- Q6 -->
@@ -236,6 +237,20 @@
   <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
   <div class="q-text">
     <p><em>In the style of Spring 21 Q2b.</em> Cells 1–5 lie in a row. Moves left/right are deterministic, and bumping a wall means you stay. In cell 5 the action <strong>exit</strong> gives +1 and ends the episode. \(\gamma=1\). Synchronous VI from \(V_0=0\).</p>
+    <figure class="world" role="img" aria-label="Five cells in a row, numbered 1 to 5, surrounded by walls. Cell 1 is the start. From cell 5 the exit action pays +1 and leads to the terminal state.">
+      <div class="track">
+        <div class="cells">
+          <div class="cell start"><span class="n">1</span><span class="v">start</span></div>
+          <div class="cell"><span class="n">2</span></div>
+          <div class="cell"><span class="n">3</span></div>
+          <div class="cell"><span class="n">4</span></div>
+          <div class="cell goal"><span class="n">5</span><span class="v">exit</span></div>
+        </div>
+        <span class="edge">+1 →</span>
+        <div class="cell term">end</div>
+      </div>
+      <figcaption>← and → move one cell. Moving into the thick outer wall leaves you where you are. Each move pays 0 in (a) and −0.1 in (b). The exit action exists only in cell 5.</figcaption>
+    </figure>
     <p>(a) With zero living reward, at which sweep \(k\) does \(V_k(1)\) first become nonzero? (b) Now every move pays −0.1. Give \(V_2(1)\), \(V^*(1)\), and the first sweep at which \(V_k(1)=V^*(1)\).</p>
   </div>
   <div class="answers">
@@ -246,17 +261,25 @@
   </div>
   <div class="solution">
     <p><strong>(a)</strong> The +1 sits 5 transitions from cell 1 (4 moves + exit). After sweep \(k\), cells within \(k\) transitions of the exit hold 1: sweep 1 gives cell 5, sweep 2 cell 4, …, sweep <strong>5</strong> cell 1.</p>
+    <figure class="world" role="img" aria-label="Sweeps 1 to 5 with zero move reward: the value 1 spreads left one cell per sweep, reaching cell 1 at sweep 5.">
+      <div class="track"><span class="k"></span><div class="cells labels"><div class="cell">1</div><div class="cell">2</div><div class="cell">3</div><div class="cell">4</div><div class="cell">5</div></div></div>
+      <div class="track"><span class="k">\(V_1\)</span><div class="cells"><div class="cell">0</div><div class="cell">0</div><div class="cell">0</div><div class="cell">0</div><div class="cell hot new">1</div></div></div>
+      <div class="track"><span class="k">\(V_2\)</span><div class="cells"><div class="cell">0</div><div class="cell">0</div><div class="cell">0</div><div class="cell hot new">1</div><div class="cell hot">1</div></div></div>
+      <div class="track"><span class="k">\(V_3\)</span><div class="cells"><div class="cell">0</div><div class="cell">0</div><div class="cell hot new">1</div><div class="cell hot">1</div><div class="cell hot">1</div></div></div>
+      <div class="track"><span class="k">\(V_4\)</span><div class="cells"><div class="cell">0</div><div class="cell hot new">1</div><div class="cell hot">1</div><div class="cell hot">1</div><div class="cell hot">1</div></div></div>
+      <div class="track"><span class="k">\(V_5\)</span><div class="cells"><div class="cell hot new">1</div><div class="cell hot">1</div><div class="cell hot">1</div><div class="cell hot">1</div><div class="cell hot">1</div></div></div>
+      <figcaption>Outlined = the cell the +1 reached in this sweep. Each sweep, a cell can only see its neighbours’ <em>old</em> values, so the reward travels one cell per sweep.</figcaption>
+    </figure>
     <p><strong>(b)</strong></p>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Sweep</th><th class="num">1</th><th class="num">2</th><th class="num">3</th><th class="num">4</th><th class="num">5</th></tr></thead>
-      <tbody>
-        <tr><td>\(V_1\)</td><td class="num">−0.1</td><td class="num">−0.1</td><td class="num">−0.1</td><td class="num">−0.1</td><td class="num">1</td></tr>
-        <tr><td>\(V_2\)</td><td class="num">−0.2</td><td class="num">−0.2</td><td class="num">−0.2</td><td class="num">0.9</td><td class="num">1</td></tr>
-        <tr><td>\(V_3\)</td><td class="num">−0.3</td><td class="num">−0.3</td><td class="num">0.8</td><td class="num">0.9</td><td class="num">1</td></tr>
-        <tr><td>\(V_4\)</td><td class="num">−0.4</td><td class="num">0.7</td><td class="num">0.8</td><td class="num">0.9</td><td class="num">1</td></tr>
-        <tr><td>\(V_5\)</td><td class="num">0.6</td><td class="num">0.7</td><td class="num">0.8</td><td class="num">0.9</td><td class="num">1</td></tr>
-      </tbody>
-    </table></div>
+    <figure class="world" role="img" aria-label="Sweeps 1 to 5 with move reward minus 0.1. Cells the +1 has not reached hold minus 0.1 times k. Reached cells hold 1 minus 0.1 per step to the exit.">
+      <div class="track"><span class="k"></span><div class="cells labels"><div class="cell">1</div><div class="cell">2</div><div class="cell">3</div><div class="cell">4</div><div class="cell">5</div></div></div>
+      <div class="track"><span class="k">\(V_1\)</span><div class="cells"><div class="cell cold">−0.1</div><div class="cell cold">−0.1</div><div class="cell cold">−0.1</div><div class="cell cold">−0.1</div><div class="cell hot new">1</div></div></div>
+      <div class="track"><span class="k">\(V_2\)</span><div class="cells"><div class="cell cold">−0.2</div><div class="cell cold">−0.2</div><div class="cell cold">−0.2</div><div class="cell hot new">0.9</div><div class="cell hot">1</div></div></div>
+      <div class="track"><span class="k">\(V_3\)</span><div class="cells"><div class="cell cold">−0.3</div><div class="cell cold">−0.3</div><div class="cell hot new">0.8</div><div class="cell hot">0.9</div><div class="cell hot">1</div></div></div>
+      <div class="track"><span class="k">\(V_4\)</span><div class="cells"><div class="cell cold">−0.4</div><div class="cell hot new">0.7</div><div class="cell hot">0.8</div><div class="cell hot">0.9</div><div class="cell hot">1</div></div></div>
+      <div class="track"><span class="k">\(V_5\)</span><div class="cells"><div class="cell hot new">0.6</div><div class="cell hot">0.7</div><div class="cell hot">0.8</div><div class="cell hot">0.9</div><div class="cell hot">1</div></div></div>
+      <figcaption>Red cells haven’t “heard” about the +1 yet: their best plan so far only collects move costs. Once the +1 arrives, a cell’s value is 1 − 0.1 × (moves to cell 5), and it never changes again.</figcaption>
+    </figure>
     <p>\(V_2(1)=-0.2\): with negative living reward \(V_k(1)\) is nonzero from sweep 1, but that's just the cost of \(k\) moves. \(V^*(1)=-0.1\times4+1=0.6\), reached at sweep <strong>5</strong>. The number of sweeps equals the number of transitions on the best path.</p>
   </div>
 </div>

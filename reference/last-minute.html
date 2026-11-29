@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MT1 Last Minute</title>
+<link rel="stylesheet" href="../assets/course.css">
+<style>
+  /* Works offline: no KaTeX on this page, formulas are plain text. */
+  .f { font-size: 1.02rem; margin: 0.25rem 0; }
+  .f b { font-family: var(--sans); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-right: 0.4rem; }
+  ol.catches > li { margin-bottom: 0.55rem; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Midterm 1 · Last 30 minutes</p>
+  <h1>Catches &amp; must-knows</h1>
+  <p class="meta">Not a summary: the small things that cost points. About 10 minutes to read. Works offline.</p>
+  <nav class="lesson-nav">
+    <a href="../index.html">← Course index</a>
+    <span class="spacer"></span>
+    <a href="formula-sheet.html">Full formula sheet →</a>
+  </nav>
+</header>
+
+<div class="box radar">
+  <p class="label">Before every question: underline these 6 things</p>
+  <p><strong>γ</strong> · <strong>reward convention</strong> (R(s), R(s,a), R(s,a,s′), R(s′)) · <strong>V<sub>0</sub></strong> (not always 0) · <strong>synchronous or in-place</strong> · <strong>slip model</strong> (perpendicular? opposite?) · <strong>terminal rewards</strong>.</p>
+</div>
+
+<h2 id="yours"><span class="num">1</span>Your own slips this week</h2>
+<ol class="catches">
+  <li><strong>Re-read γ every question.</strong> Your 0.475 in TD came from using γ = 0.5 when the question said γ = 1.</li>
+  <li><strong>The payment pattern sets the denominator.</strong> Pays every step → 1−γ. Every k-th step → 1−γ<sup>k</sup>. So 0,3,3,3,… = 3γ/(1−γ), but 0,3,0,3,… = 3γ/(1−γ²).</li>
+  <li><strong>A TD update can leave a value unchanged.</strong> δ = 0 means V stays put. Always carry the table forward between episodes and steps.</li>
+  <li><strong>Markov:</strong> condition on the current S<sub>t</sub> <em>and</em> A<sub>t</sub>. All past states, actions and rewards drop out.</li>
+</ol>
+
+<h2 id="formulas"><span class="num">2</span>Write these down first</h2>
+<div class="formula">
+  <p class="f"><b>Return</b>G<sub>t</sub> = R<sub>t+1</sub> + γG<sub>t+1</sub>,  G<sub>T</sub> = 0  (compute backwards)</p>
+  <p class="f"><b>v<sub>π</sub></b>v<sub>π</sub>(s) = Σ<sub>a</sub> π(a|s) Σ<sub>s′</sub> T(s,a,s′)[R + γ v<sub>π</sub>(s′)]</p>
+  <p class="f"><b>q<sub>π</sub></b>q<sub>π</sub>(s,a) = Σ<sub>s′</sub> T(s,a,s′)[R + γ Σ<sub>a′</sub> π(a′|s′) q<sub>π</sub>(s′,a′)]</p>
+  <p class="f"><b>v*</b>v*(s) = max<sub>a</sub> Σ<sub>s′</sub> T(s,a,s′)[R + γ v*(s′)]</p>
+  <p class="f"><b>q*</b>q*(s,a) = Σ<sub>s′</sub> T(s,a,s′)[R + γ max<sub>a′</sub> q*(s′,a′)]</p>
+  <p class="f"><b>Greedy</b>π′(s) = argmax<sub>a</sub> Σ<sub>s′</sub> T(s,a,s′)[R + γ v<sub>π</sub>(s′)]</p>
+  <p class="f"><b>MC</b>V(s) ← V(s) + (1/N(s)) [G − V(s)]</p>
+  <p class="f"><b>TD(0)</b>V(S) ← V(S) + α[R + γV(S′) − V(S)]</p>
+  <p class="f"><b>SARSA</b>target R + γQ(S′,A′)  ·  <b>Q-learning</b>target R + γ max<sub>a′</sub> Q(S′,a′)</p>
+  <p class="f"><b>n-step</b>G<sub>t:t+n</sub> = R<sub>t+1</sub> + γR<sub>t+2</sub> + … + γ<sup>n−1</sup>R<sub>t+n</sub> + γ<sup>n</sup>V(S<sub>t+n</sub>)</p>
+  <p class="f"><b>λ-return</b>(1−λ)Σ<sub>n</sub> λ<sup>n−1</sup>G<sub>t:t+n</sub> + λ<sup>T−t−1</sup>G<sub>t</sub>  (weights sum to 1)</p>
+  <p class="f"><b>Bound</b>|G| ≤ R<sub>max</sub>/(1−γ)  ·  <b>Periodic</b>(Σ<sub>j</sub> γ<sup>j</sup>r<sub>j</sub>)/(1−γ<sup>p</sup>)</p>
+  <p class="f"><b>ε-greedy</b>greedy action: 1 − ε + ε/|A|  (ε = 0.2, 4 actions → 0.85, not 0.8)</p>
+</div>
+
+<h3>Where the reward goes</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Convention</th><th>Position in the backup</th></tr></thead>
+  <tbody>
+    <tr><td>R(s)</td><td>Outside the sum <em>and</em> outside the max: R(s) + γ max Σ T V</td></tr>
+    <tr><td>R(s,a)</td><td>Outside the sum, inside the max</td></tr>
+    <tr><td>R(s,a,s′), R(s′) (on entry)</td><td>Inside the sum, next to γV(s′)</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="dp"><span class="num">3</span>DP by hand (Q2): the point-losers</h2>
+<ol class="catches">
+  <li><strong>Synchronous = old table only.</strong> Every new value uses V<sub>k</sub>, never something you already updated this sweep.</li>
+  <li><strong>Terminal V = 0, never updated.</strong> But the reward for <em>entering</em> it still counts.</li>
+  <li><strong>Walls:</strong> a blocked move keeps you in place and still pays the living reward. Several blocked directions add up (0.8 + 0.1 = 0.9 stay).</li>
+  <li><strong>Max over expected values, not outcomes.</strong> Average over s′ inside each action, <em>then</em> compare actions.</li>
+  <li><strong>Greedy ≠ biggest immediate reward.</strong> Include γΣTV.</li>
+  <li><strong>Ties:</strong> keep the current action in PI (or it can cycle). In extraction, report both.</li>
+  <li><strong>"Policy didn't change" ≠ optimal.</strong> Certify by exact evaluation, then an improvement step that changes nothing.</li>
+  <li><strong>"Don't use an iterative method"</strong> = write the |S| linear equations and solve them.</li>
+  <li><strong>γ = 1 and the equation says V = V?</strong> Use the definition E[Σγ<sup>t</sup>R]. All rewards 0 ⇒ value 0.</li>
+  <li><strong>Sweeps for the goal to reach the start</strong> = transitions on the best path, not the first nonzero entry (living cost makes it nonzero at once).</li>
+  <li><strong>Reuse earlier parts.</strong> If you already evaluated "always move", those numbers are VI's scores for move.</li>
+</ol>
+
+<h3>PI vs VI in one breath</h3>
+<p>VI sweep ≈ |S|²|A|. PI evaluation sweep ≈ |S|² (one action per state). Exact solve ≈ |S|³. <strong>Many actions, γ near 1, or a certified answer needed → PI.</strong> Huge state space → VI. VI = PI with one evaluation sweep folded into the max. Both need the model.</p>
+
+<h2 id="mc"><span class="num">4</span>Monte Carlo (Q3): the point-losers</h2>
+<ol class="catches">
+  <li><strong>Returns backwards</strong>, discounting at every step. The first reward after t is undiscounted.</li>
+  <li><strong>For Q, first visit is per (s,a) pair.</strong> (B,y) then (B,x) are two different first visits.</li>
+  <li><strong>Every-visit divides by the number of visits</strong>, not the number of episodes.</li>
+  <li><strong>Nothing repeats?</strong> Then first-visit = every-visit. Check this first.</li>
+  <li><strong>Incremental 1/N uses the running count:</strong> if 2 returns are already in, the next uses 1/3.</li>
+  <li><strong>Constant α:</strong> order and initial value matter; it tracks non-stationary targets.</li>
+  <li><strong>No visits → no estimate.</strong> Say so; don't report the initial value as an MC estimate.</li>
+  <li><strong>MC needs episodes that end.</strong> Continuing task → TD.</li>
+</ol>
+
+<h2 id="td"><span class="num">5</span>TD, SARSA, Q-learning: the point-losers</h2>
+<ol class="catches">
+  <li><strong>Time order, current table.</strong> A later step reads values updated earlier in the same episode.</li>
+  <li><strong>The target uses the next state:</strong> R<sub>t+1</sub> + γV(S<sub>t+1</sub>). Last step into terminal: target = R.</li>
+  <li><strong>SARSA uses the action actually taken next</strong>, even if it isn't greedy. No max.</li>
+  <li><strong>Q-learning maxes over all actions in S′</strong>, including untried ones (they keep their initial value).</li>
+  <li><strong>Q-value TD prediction</strong> bootstraps from Q(S′,A′) of the pair taken, not V, not max.</li>
+  <li><strong>Batch mode</strong> freezes V for the whole pass, then applies all increments.</li>
+  <li><strong>n-step:</strong> bootstrap only if t+n &lt; T. Value term gets γ<sup>n</sup>, not γ<sup>n−1</sup>.</li>
+  <li><strong>λ-return:</strong> the complete return gets λ<sup>T−t−1</sup> (no 1−λ). Count transitions left from t.</li>
+</ol>
+
+<h2 id="concepts"><span class="num">6</span>One-liners for MCQs and short answers</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>DP</th><th>MC</th><th>TD</th></tr></thead>
+  <tbody>
+    <tr><td>Needs model</td><td>yes</td><td>no</td><td>no</td></tr>
+    <tr><td>Samples</td><td>no</td><td>yes</td><td>yes</td></tr>
+    <tr><td>Bootstraps</td><td>yes</td><td>no</td><td>yes</td></tr>
+    <tr><td>Target bias / variance</td><td>exact expectation, no sampling noise</td><td>unbiased, high variance</td><td>biased, low variance</td></tr>
+    <tr><td>Needs termination</td><td>no</td><td>yes</td><td>no</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Batch MC</strong> fits the observed returns (min MSE). <strong>Batch TD</strong> = certainty equivalence: the value of the maximum-likelihood MDP. TD exploits Markov; MC doesn't need it.</li>
+  <li><strong>Robbins–Monro:</strong> Σα = ∞ and Σα² &lt; ∞. 1/N satisfies both; constant α doesn't (it keeps tracking).</li>
+  <li><strong>Bellman operators are γ-contractions</strong>, so iterative evaluation and VI converge to a unique fixed point (γ &lt; 1).</li>
+  <li><strong>q<sub>π</sub> ≠ q*.</strong> q<sub>π</sub>(s,a): take a once, then follow π.</li>
+  <li><strong>Greedy from Q is model-free; Q-value iteration is not.</strong></li>
+  <li><strong>RL feedback is evaluative</strong> (how good was what I did), not instructive (what I should have done). Sequential, non-i.i.d., actions shape the data, delayed reward → exploration vs exploitation.</li>
+  <li><strong>γ:</strong> small = myopic, near 1 = far-sighted. Changing γ or the living reward can flip the optimal policy.</li>
+  <li><strong>Optimal policy:</strong> a deterministic optimal policy always exists in a finite MDP; all optimal policies share v* and q*.</li>
+</ul>
+
+<h2 id="modelling"><span class="num">7</span>Modelling question (Q1) checklist</h2>
+<ol class="catches">
+  <li><strong>List everything:</strong> S (with terminal), A(s), T, R, γ, start state, episodic or continuing.</li>
+  <li><strong>Make the state Markov:</strong> add counters, battery level, a map, the last k observations, whatever the dynamics or reward depend on.</li>
+  <li><strong>Missing info in the state ⇒ non-stationary problem.</strong> Say this if asked why a state design fails.</li>
+  <li><strong>Pick the method from what's known:</strong> full model → DP. No model + episodes end → MC or TD. Continuing → TD. A <em>partial</em> model is not a model.</li>
+  <li><strong>Model probability ≠ policy probability.</strong> "Dies with 0.3" is T; "searches with 0.5" is π.</li>
+  <li><strong>Expected reward ≠ an actual reward</strong> (R(low, search) = 0.5 while outcomes are +2 / −3).</li>
+  <li><strong>Be consistent:</strong> continuous state → not tabular; the reward's dependencies must be in the state.</li>
+</ol>
+
+<h2 id="exam-craft"><span class="num">8</span>Exam craft</h2>
+<ul>
+  <li><strong>Write the general equation first, then plug in numbers.</strong> Partial credit lives there.</li>
+  <li><strong>Show sweep tables</strong> with every state, terminal included as 0.</li>
+  <li><strong>State your assumptions</strong> (synchronous, reward convention, tie-breaking) in one line.</li>
+  <li><strong>Sanity checks:</strong> |V| ≤ R<sub>max</sub>/(1−γ), terminal 0, values near the goal larger, the λ-weights sum to 1.</li>
+  <li><strong>Keep fractions</strong> until the end (e.g. 38/23), then convert.</li>
+</ul>
+
+<div class="box ask">
+  <p>Breathe. You've done every question type on this page. Good luck.</p>
+</div>
+
+</main>
+</body>
+</html>

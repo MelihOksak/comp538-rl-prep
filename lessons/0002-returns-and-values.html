@@ -251,13 +251,14 @@ Check forward: \(2+0.5(2)+0.25(-3)=2+1-0.75=2.25\). ✓</p>
 <!-- Q7 -->
 <div class="q" data-type="num">
   <div class="q-head"><span class="q-num">Q7</span><span class="tag app">Apply</span><span class="lvl">★★</span></div>
-  <div class="q-text"><p>Stream A pays \(2\) every step forever. Stream B pays \(0\) on the first step and \(3\) on every step after that, forever. For which \(\gamma\) are the two returns equal, and what is the common return? (Which stream wins for larger \(\gamma\)?)</p></div>
+  <div class="q-text"><p>Stream A pays \(2\) every step forever. Stream B pays \(0\) on the first step and \(3\) on every step after that, forever: \(0,3,3,3,\dots\) For which \(\gamma\) are the two returns equal, and what is the common return? (Which stream wins for larger \(\gamma\)?)</p></div>
   <div class="answers">
     <label>\(\gamma^\star\) = <input data-answer="2/3"></label>
     <label>common return = <input data-answer="6"></label>
   </div>
   <div class="solution">
     <p>\(G_A=\dfrac{2}{1-\gamma}\) and \(G_B=\gamma\cdot\dfrac{3}{1-\gamma}\) (stream B is a constant-3 stream delayed by one step).</p>
+    <p>Don't confuse it with Q6's \(0,3,0,3,\dots\): that one pays every <em>other</em> step, so its geometric ratio is \(\gamma^2\) and the denominator is \(1-\gamma^2\). Here the 3s come every step, so the ratio is \(\gamma\) and the denominator is \(1-\gamma\).</p>
     <p>Equal when \(2=3\gamma\), so \(\gamma^\star=2/3\). Common return: \(2/(1/3)=6\).</p>
     <p>For \(\gamma&gt;2/3\) the far-sighted agent prefers B (larger later rewards). For \(\gamma&lt;2/3\) the myopic agent prefers A (reward now).</p>
   </div>

@@ -292,6 +292,7 @@
   </div>
   <div class="solution">
     <p><strong>Episode 1:</strong> every step before the last has \(\delta=0+0.5-0.5=0\), so nothing changes. Last step: \(V(E)\leftarrow0.5+0.1(1+0-0.5)=0.55\).</p>
+    <p>So after episode 1, \(V(D)\) is <em>still</em> 0.5. Episode 1 did update it, but with a zero TD error: at the D→E step, \(V(E)\) was still 0.5, because E only gets updated at the next step. Episode 2 starts from this table: \(V(E)=0.55\), everything else 0.5.</p>
     <p><strong>Episode 2:</strong> C→D: \(\delta=0+0.5-0.5=0\). D→E: \(\delta=0+0.55-0.5=0.05\), so \(V(D)\leftarrow0.505\). E→right: \(\delta=1+0-0.55=0.45\), so \(V(E)\leftarrow0.55+0.045=0.595\).</p>
     <p>Information propagates back one state per episode.</p>
   </div>
