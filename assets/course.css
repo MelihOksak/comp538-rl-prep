@@ -15,6 +15,8 @@
   --catch-soft: #fbf1d8;
   --panel: #f6f4ea;
   --card: #fffffb;
+  --tag-def: #3d6b8a;
+  --tag-int: #7a4f9a;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -37,6 +39,8 @@
     --catch-soft: #342b16;
     --panel: #1f1f1c;
     --card: #1b1b19;
+    --tag-def: #8fb8d6;
+    --tag-int: #c3a2df;
     color-scheme: dark;
   }
 }
@@ -55,6 +59,8 @@
   --catch-soft: #342b16;
   --panel: #1f1f1c;
   --card: #1b1b19;
+  --tag-def: #8fb8d6;
+  --tag-int: #c3a2df;
   color-scheme: dark;
 }
 
@@ -271,8 +277,8 @@ ol.catches > li::before {
   text-transform: uppercase;
   border: 1px solid currentColor;
 }
-.tag.def { color: #3d6b8a; }
-.tag.int { color: #7a4f9a; }
+.tag.def { color: var(--tag-def); }
+.tag.int { color: var(--tag-int); }
 .tag.app { color: var(--accent); }
 .tag.exam { color: var(--ok); }
 .tag.bonus { color: var(--catch); }
@@ -455,13 +461,26 @@ ol.lesson-list .p { font-family: var(--sans); font-size: 0.75rem; color: var(--m
 .box.beyond { border-left: 3px solid var(--catch); background: var(--catch-soft); }
 .src-legend { font-family: var(--sans); font-size: 0.78rem; color: var(--muted); }
 
+/* ---------- Theme toggle (assets/theme.js adds the button) ---------- */
+.theme-toggle {
+  position: fixed; top: 0.75rem; right: 0.75rem; z-index: 50;
+  width: 2.3rem; height: 2.3rem; border-radius: 50%;
+  border: 1px solid var(--rule); background: var(--card); color: var(--fg);
+  font-size: 1.05rem; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 1100px) { header .kicker { padding-right: 2.8rem; } }
+
 /* ---------- Print ---------- */
 
 @media print {
   :root { --bg: #fff; --card: #fff; --panel: #f4f4f4; }
   html { font-size: 11pt; }
   main, .page { max-width: none; padding: 0; }
-  nav.lesson-nav, nav.toc, .quiz-bar, .q-controls, textarea.attempt, .feedback, .q-badge { display: none !important; }
+  .theme-toggle, nav.lesson-nav, nav.toc, .quiz-bar, .q-controls, textarea.attempt, .feedback, .q-badge { display: none !important; }
   button.opt { border: none; padding: 0.1rem 0; }
   .answers input, table.grid input { border: none; border-bottom: 1px solid #999; border-radius: 0; }
   .q, .formula, ol.catches > li, .box { break-inside: avoid; }
