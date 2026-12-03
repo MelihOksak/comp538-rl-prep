@@ -54,6 +54,24 @@
     <tr><td>Weighted squared error</td><td></td><td></td><td class="num"><strong>0.00624</strong></td><td class="num"><strong>0.00638</strong></td></tr>
   </tbody>
 </table></div>
+<div class="box story">
+  <span class="label">Backstory: why there are two different “best” answers</span>
+  <p><strong>The setup in one breath.</strong> Three states, but the model has only two weights: \(\hat v(s)=w_1+w_2\cdot\text{steps to goal}\). (2,1) and (1,2) are both one step from the goal, so they have the same features and <em>must</em> get the same prediction. Their true values are very different, though: 0.116 vs 0.836. No weight vector gets both right. Some error is unavoidable; the only question is <em>where to put it</em>.</p>
+  <figure class="world" role="img" aria-label="Two by two grid. (1,2): true value 0.836, visited 1/82 of the time. Goal top right. (1,1) start: true value 0.051, visited 9/82. (2,1): true value 0.116, visited 36/41.">
+    <div class="track"><div class="cells grid" style="--cols:2">
+      <div class="cell"><span class="n">(1,2)</span><span class="v">v 0.836</span><span class="v">μ 1/82</span></div>
+      <div class="cell goal"><span class="n">goal</span><span class="v">+1</span></div>
+      <div class="cell start"><span class="n">(1,1)</span><span class="v">v 0.051</span><span class="v">μ 9/82</span></div>
+      <div class="cell"><span class="n">(2,1)</span><span class="v">v 0.116</span><span class="v">μ 36/41</span></div>
+    </div></div>
+    <figcaption>True values and visit shares. (2,1) and (1,2) share features, so they share one prediction. μ is the share of all visits (88% of the time the agent is in (2,1), about 1% in (1,2)).</figcaption>
+  </figure>
+  <p><strong>Answer 1, the best fit (where gradient MC ends).</strong> Imagine you could see the true values and fit them like a regression, counting each state's squared error as often as you visit it (μ). The agent is in (2,1) 72 times for every 1 time in (1,2), so the shared prediction lands almost exactly where (2,1) wants it, at their μ-weighted average: \(\frac{72(0.11636)+1(0.83636)}{73}=0.12623\). (1,1) has its own features, so it is fit exactly (0.05091). That is the “Best fit for VE” column. Gradient MC ends here because its targets \(G_t\) are real returns, which on average equal the true values.</p>
+  <p><strong>Answer 2, the TD fixed point (where TD ends).</strong> TD never sees the true values. Its target is “reward + γ × <em>my own prediction</em> for the next state”. So it isn't trying to match the truth; it is trying to be <em>self-consistent</em>: on average (weighted by μ and the features), each prediction should agree with its own one-step backup. Where that holds, the expected update is zero and the weights stop moving. That spot is the TD fixed point.</p>
+  <p><strong>Why they differ: a wrong prediction gets copied backward.</strong> Look at (1,1). Its next state is (2,1) 80% of the time, but 10% of the time it slips up into (1,2), which is really worth 0.836. MC sees the real returns of those lucky slips, so it learns 0.051. TD instead plugs in its <em>prediction</em> for (1,2), which is stuck near 0.13 because it is shared with (2,1). TD's target for (1,1) therefore undervalues the lucky slip, and (1,1) settles at 0.021, even though the features could represent 0.051 exactly. That is the price of bootstrapping: an error at one state leaks into the targets of the states before it.</p>
+  <p><strong>How big is the price?</strong> Here, tiny: weighted error 0.00638 vs the best possible 0.00624. <span class="src" title="Sutton &amp; Barto §9.4, eq. 9.14, p. 206">📖</span> For on-policy linear TD it is never worse than \(\tfrac{1}{1-\gamma}\) times the best (at most 2× here, with γ = 0.5). The key word is <em>on-policy</em>; the next section shows what happens without it.</p>
+</div>
+
 <p><strong>Best fit:</strong> the predictions with the smallest VE these features allow. <strong>TD fixed point:</strong> the weights where the <em>expected</em> TD update is zero. <strong>Linear on-policy TD settles at a stable point that is not the minimum of VE.</strong> Why? A Bellman backup and a best fit are different operations; TD repeatedly backs up and then (implicitly) fits, and the fixed point of “backup-then-fit” differs from “fit the true values” (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=25">slides 26–27</a>). The fit depends on the function family <em>and</em> the state weighting, so the tabular guarantee doesn't automatically survive.</p>
 
 <h3>Diverging: a single update raises its own target</h3>
@@ -72,6 +90,23 @@
 <p>In general the mean contribution is \(\tfrac12[(1.8w-w)\cdot1+(1.8w-2w)\cdot2]=0.2w\), so \(w\leftarrow1.02w\) (<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=30">slide 31</a>). 10 → 10.2 → 10.404 → …, growing forever while the true values stay 0. <strong>A smaller positive step size slows the growth; it does not change its direction.</strong></p>
 
 <h3>The deadly triad</h3>
+<div class="box story">
+  <span class="label">Backstory: the deadly triad in plain words</span>
+  <p><strong>Recall the setup.</strong> Two states, one weight: \(\hat v(L)=w\), \(\hat v(R)=2w\). All rewards are 0, so the right answer is w = 0. Start at w = 10 (too high). Every update is one of two kinds:</p>
+  <ul>
+    <li><strong>From L (L→R):</strong> target \(0.9\,\hat v(R)=1.8w\), which is <em>above</em> \(\hat v(L)=w\). Verdict: “L is too low, <strong>raise w</strong>.” Push = δ × gradient = \(0.8w\times1=+0.8w\).</li>
+    <li><strong>From R (R→R):</strong> target \(0.9\,\hat v(R)=1.8w\), which is <em>below</em> \(\hat v(R)=2w\). Verdict: “R is too high, <strong>lower w</strong>.” Push = \(-0.2w\times2=-0.4w\).</li>
+  </ul>
+  <p>So learning is a tug-of-war between L's “raise” vote and R's “lower” vote, and the winner depends on how often each one gets a turn. Now the three ingredients:</p>
+  <ol>
+    <li><strong>Function approximation = the states share one knob.</strong> In a table, L and R would each have their own number, and fixing L would never touch R. Here one w drives both, so L's “raise” also raises R, by twice as much.</li>
+    <li><strong>Bootstrapping = the target is built from the knob.</strong> L's target, 1.8w, is made of w itself. Raise w to reach it and the target rises too, so L's “raise” vote never goes away (it says “raise” at w = 10, at w = 100, at any w &gt; 0). An MC target would be a real return (0 here), which doesn't move when w moves.</li>
+    <li><strong>Off-policy weighting = the wrong states get the votes.</strong> The target policy (always go R) lives in R, so under it nearly every vote is R's “lower” and w shrinks (×0.96 per step). But the data come from the behaviour policy, which spends half its time in L. Half the votes become L's “raise”: \(\tfrac12(+0.8w)+\tfrac12(-0.4w)=+0.2w\), so w grows (×1.02 per step).</li>
+  </ol>
+  <p><strong>Why all three are needed.</strong> Take any one away and the vote tips back toward the truth. Own number per state (no sharing): raising L can't inflate R. Real-return targets (no bootstrapping): both votes say “lower” (×0.75). Target-policy visits (on-policy): R's “lower” votes dominate (×0.96). Only with all three does each update raise its own target while the corrections come too rarely to stop it. That self-feeding loop is why w goes 10 → 10.2 → 10.404 → … forever.</p>
+  <p><strong>Why you care.</strong> Q-learning with a neural network has all three: the network (approximation), the target \(r+\gamma\max_aQ\) (bootstrapping), and a greedy target policy learned from ε-greedy data (off-policy). DQN's target network and replay buffer (lesson 15) are there to tame this loop.</p>
+</div>
+
 <p>(<a href="../6%20-%20Value%20Function%20Approximation.pdf#page=31">slide 32</a>) Three ingredients are all present:</p>
 <ol>
   <li><strong>Function approximation:</strong> one weight couples L and R.</li>

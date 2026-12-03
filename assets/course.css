@@ -181,6 +181,7 @@ caption { caption-side: bottom; font-size: 0.78rem; color: var(--muted); padding
 .box.source { border-left: 3px solid var(--ok); }
 .box.ask { border-left: 3px solid var(--muted); font-style: italic; }
 .box.example { background: transparent; border: 1px solid var(--rule); }
+.box.story { border-left: 3px solid var(--tag-int); }   /* plain-language backstory before a hard passage */
 
 /* Formula panels */
 .formula {
