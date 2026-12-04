@@ -22,3 +22,5 @@
 - 2026-11-29: user wants ONE unified course, not per-midterm sections. Index lists all lessons 1–N in one list (tagged by slide deck); one formula sheet (reference/formula-sheet.html; formula-sheet-mt2.html is only a redirect); lesson kickers say "Lesson N of 19". Add future lessons to the same list and sheet. Work lives on `main`.
 
 - 2026-12-03: user found lesson 14 hard to follow (TD fixed point vs best fit, deadly triad). Added `.box.story` "Backstory" boxes (plain-language setup + concrete numbers) before the hard passages, keeping existing content. Use this pattern when the user says a section is hard to follow.
+
+- 2026-12-05: lesson 20 = Sample Midterm 2 (lessons/0020-sample-midterm-2.html): every past-exam question on slides 5–8 from all MTs, grouped by topic, no explanations/examples, official solutions (arithmetic slips in keys corrected and flagged). Kickers now say "of 20".

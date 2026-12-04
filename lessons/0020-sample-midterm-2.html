@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L20 · Sample Midterm 2</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/theme.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="../assets/quiz.js"></script>
+</head>
+<body data-lesson="0020">
+<main>
+
+<header>
+  <p class="kicker">COMP438/538 · Reinforcement Learning · Lesson 20 of 20</p>
+  <h1>Sample Midterm 2</h1>
+  <p class="meta">Every past-exam question on slides 5–8 · Fall 19 MT1–MT4, Spring 21 MT2–MT3, Spring 23 MT1–MT2, Spring 25 MT1–MT2</p>
+  <nav class="lesson-nav">
+    <a href="0019-baselines-advantage-critic.html">← Prev: Baselines &amp; critics</a>
+    <a href="../index.html">Course index</a>
+    <a href="../reference/formula-sheet.html">Formula sheet</a>
+  </nav>
+</header>
+
+<nav class="toc">
+  <a href="#part-a">A · Tabular control</a> · <a href="#part-b">B · Function approximation</a> · <a href="#part-c">C · Deep Q-learning</a> · <a href="#part-d">D · Policy gradients</a> · <a href="#part-e">E · True / false</a> · <a href="#part-f">F · Open-ended</a>
+</nav>
+
+<div class="quiz-bar"></div>
+
+<!-- ============================================================ -->
+<h2 id="part-a"><span class="num">A</span>Tabular control</h2>
+
+<!-- Q1 -->
+<div class="box example">
+  <span class="label">Q1 · Fall 19 MT1 Q3 · 28 pts</span>
+  <p><strong>On-policy model-free control.</strong> Unknown MDP with states A, B, C, actions x, y, discount γ = 0.9. Each action is applicable in each state. The value of terminating is 0. Initial Q-table:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Q(s,a)</th><th class="num">A</th><th class="num">B</th><th class="num">C</th></tr></thead>
+    <tbody>
+      <tr><td>x</td><td class="num">0.5</td><td class="num">0</td><td class="num">1</td></tr>
+      <tr><td>y</td><td class="num">0.5</td><td class="num">1</td><td class="num">0.5</td></tr>
+    </tbody>
+  </table></div>
+  <p>Generic update rule (you need to figure out the sample part): \(Q(s,a)\leftarrow Q(s,a)+\alpha(\text{sample}-Q(s,a))\).</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q1a</span><span class="tag exam">Exam-style</span><span class="lvl">25 pts</span></div>
+  <div class="q-text"><p>Perform all the possible SARSA updates for the episode below with α = 0.2. Fill in the Q-table.</p>
+  <p>\((A,x,+1)\to(B,x,-1)\to(B,y,+1)\to(C,x,0)\to(C,y,+5)\to\) terminate</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Q(s,a)</th><th>A</th><th>B</th><th>C</th></tr></thead>
+    <tbody>
+      <tr><td>x</td><td><input data-answer="0.6"></td><td><input data-answer="-0.02" data-tol="0.002"></td><td><input data-answer="0.89"></td></tr>
+      <tr><td>y</td><td><input data-answer="0.5"></td><td><input data-answer="1.18"></td><td><input data-answer="1.4"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>Sample \(=r+\gamma Q(s',a')\), with \(Q(\text{terminal},\cdot)=0\).</p>
+    <p>(A,x): \(0.5+0.2(1+0.9\cdot0-0.5)=0.6\)</p>
+    <p>(B,x): \(0+0.2(-1+0.9\cdot1-0)=-0.02\)</p>
+    <p>(B,y): \(1+0.2(1+0.9\cdot1-1)=1.18\)</p>
+    <p>(C,x): \(1+0.2(0+0.9\cdot0.5-1)=0.89\)</p>
+    <p>(C,y): \(0.5+0.2(5+0.9\cdot0-0.5)=1.4\)</p>
+    <p>(A,y) is never visited and stays 0.5. The official key prints 1.45 for (B,y) and 1.3 for (C,y); its own expressions give 1.18 and 1.4.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q1b</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>What is the policy extracted from the estimated Q-values?</p></div>
+  <div class="solution"><p>Take the higher value in each column: π(A) = x, π(B) = y, π(C) = y.</p></div>
+</div>
+
+<!-- Q2 -->
+<div class="box example">
+  <span class="label">Q2 · Fall 19 MT2 Q1 · 45 pts</span>
+  <p><strong>Off-policy model-free control.</strong> Unknown MDP with states A, B, C, actions x, y, discount γ = 0.5. Each action is applicable in each state. The value of terminating is 0. You want to apply Q-learning. Initial Q-values:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Q(s,a)</th><th class="num">A</th><th class="num">B</th><th class="num">C</th></tr></thead>
+    <tbody>
+      <tr><td>x</td><td class="num">0.5</td><td class="num">0</td><td class="num">1</td></tr>
+      <tr><td>y</td><td class="num">0.6</td><td class="num">1</td><td class="num">0.5</td></tr>
+    </tbody>
+  </table></div>
+  <p>Observed episodes:</p>
+  <p>\((A,x,+1)\to(B,x,-1)\to(B,y,+1)\to(C,x,0)\to(C,y,+3)\to\) terminate<br>
+  \((A,x,+1)\to(B,x,-1)\to(A,y,0)\to(C,y,+3)\to\) terminate</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q2</span><span class="tag exam">Exam-style</span><span class="lvl">45 pts</span></div>
+  <div class="q-text"><p>Perform Q-learning updates on the episodes with α = 0.2. Fill in the Q-table. Generic update rule: \(Q(s,a)\leftarrow Q(s,a)+\alpha(\text{sample}-Q(s,a))\).</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Q(s,a)</th><th>A</th><th>B</th><th>C</th></tr></thead>
+    <tbody>
+      <tr><td>x</td><td><input data-answer="0.87"></td><td><input data-answer="-0.193" data-tol="0.002"></td><td><input data-answer="0.9"></td></tr>
+      <tr><td>y</td><td><input data-answer="0.58"></td><td><input data-answer="1.1"></td><td><input data-answer="1.4"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>Sample \(=r+\gamma\max_{a'}Q(s',a')\).</p>
+    <p><strong>Episode 1.</strong> (A,x): \(0.5+0.2(1+0.5\cdot1-0.5)=0.7\). (B,x): \(0+0.2(-1+0.5\cdot1-0)=-0.1\). (B,y): \(1+0.2(1+0.5\cdot1-1)=1.1\). (C,x): \(1+0.2(0+0.5\cdot1-1)=0.9\). (C,y): \(0.5+0.2(3+0-0.5)=1\).</p>
+    <p><strong>Episode 2.</strong> (A,x): \(0.7+0.2(1+0.5\cdot1.1-0.7)=0.87\). (B,x): \(-0.1+0.2(-1+0.5\cdot0.87+0.1)=-0.193\). (A,y): \(0.6+0.2(0+0.5\cdot1-0.6)=0.58\). (C,y): \(1+0.2(3+0-1)=1.4\).</p>
+  </div>
+</div>
+
+<!-- Q3 -->
+<div class="box example">
+  <span class="label">Q3 · Spring 23 MT1 Q3c · 8 pts</span>
+  <p>Unknown MDP with states {A, B}, actions x, y and discount γ = 0.5. The return of the terminal state is 0. Observed episodes (each transition is s, a, r):</p>
+  <p>\((A,x,-1)\to(A,y,+1)\to(B,y,-1)\to(A,x,+1)\to\) terminate<br>
+  \((B,x,-1)\to(B,y,+2)\to(A,y,+2)\to(A,y,+1)\to\) terminate<br>
+  \((B,x,+2)\to(A,x,0)\to\) terminate</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q3</span><span class="tag exam">Exam-style</span><span class="lvl">8 pts</span></div>
+  <div class="q-text"><p><strong>Q-learning:</strong> apply Q-learning updates using the first episode, starting from all zeros with α = 0.2.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Episode &amp; transition</th><th>Q(s,a)</th><th>Value after update</th></tr></thead>
+    <tbody>
+      <tr><td>E1T1</td><td>Q(A,x)</td><td><input data-answer="-0.2"></td></tr>
+      <tr><td>E1T2</td><td>Q(A,y)</td><td><input data-answer="0.2"></td></tr>
+      <tr><td>E1T3</td><td>Q(B,y)</td><td><input data-answer="-0.18"></td></tr>
+      <tr><td>E1T4</td><td>Q(A,x)</td><td><input data-answer="0.04" data-tol="0.002"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>E1T1: \(0+0.2(-1+0.5\cdot0-0)=-0.2\)</p>
+    <p>E1T2: \(0+0.2(1+0.5\cdot0-0)=0.2\)</p>
+    <p>E1T3: \(0+0.2(-1+0.5\cdot\max(-0.2,0.2)-0)=-0.18\)</p>
+    <p>E1T4: \(-0.2+0.2(1+0-(-0.2))=0.04\)</p>
+  </div>
+</div>
+
+<!-- Q4 -->
+<div class="box example">
+  <span class="label">Q4 · Spring 25 MT1 Q3d · 10 pts</span>
+  <p>An MDP with two regular states {A, B}, one terminal state T and two actions {x, y}. Observed episodes, each tuple (s, a, r); γ = 1.0 and the terminal state value is 0:</p>
+  <p>\((A,x,2)\to(B,y,2)\to(B,y,2)\to(A,x,-4)\to T\)<br>
+  \((A,x,2)\to(B,x,-2)\to T\)<br>
+  \((A,y,-1)\to(B,x,-1)\to(A,x,2)\to(B,x,-2)\to T\)<br>
+  \((B,x,4)\to(B,y,4)\to T\)</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q4</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>Apply SARSA updates on the first episode, starting from all zeros with α = 0.2. For SARSA, assume the transitions come one by one and the actions are selected by the evaluated policy: use the next action given in the episode.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Episode &amp; transition</th><th>Q(s,a)</th><th>Value after update</th></tr></thead>
+    <tbody>
+      <tr><td>E1T1</td><td>Q(A,x)</td><td><input data-answer="0.4"></td></tr>
+      <tr><td>E1T2</td><td>Q(B,y)</td><td><input data-answer="0.4"></td></tr>
+      <tr><td>E1T3</td><td>Q(B,y)</td><td><input data-answer="0.8"></td></tr>
+      <tr><td>E1T4</td><td>Q(A,x)</td><td><input data-answer="-0.48"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>\(Q(s_t,a_t)\leftarrow Q(s_t,a_t)+\alpha(r_t+\gamma Q(s_{t+1},a_{t+1})-Q(s_t,a_t))\), with \(Q(T,\cdot)=0\).</p>
+    <p>E1T1: \(0+0.2(2+1\cdot0-0)=0.4\)</p>
+    <p>E1T2: \(0+0.2(2+1\cdot0-0)=0.4\)</p>
+    <p>E1T3: \(0.4+0.2(2+1\cdot0.4-0.4)=0.8\) (next pair is (A,x) = 0.4)</p>
+    <p>E1T4: \(0.4+0.2(-4+1\cdot0-0.4)=-0.48\)</p>
+  </div>
+</div>
+
+<!-- Q5 -->
+<div class="box example">
+  <span class="label">Q5 · Spring 21 MT2 Q1 · 29 pts</span>
+  <p><strong>Tabular RL.</strong> Compare a few model-free control algorithms with model-free prediction. In the previous exam you did Temporal-Difference Q-value (TDQ) prediction:</p>
+  \[Q(s_t,a_t)\leftarrow Q(s_t,a_t)+\alpha\big(r_t+\gamma Q(s_{t+1},a_{t+1})-Q(s_t,a_t)\big)\]
+  <p>Only consider single-step versions of the algorithms.</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q5a–b</span><span class="tag exam">Exam-style</span><span class="lvl">4 pts</span></div>
+  <div class="q-text"><p>(a) What is the update rule for SARSA? (b) What is the update rule for Q-learning?</p></div>
+  <div class="solution">
+    <p>(a) Same as TDQ: \(Q(s_t,a_t)\leftarrow Q(s_t,a_t)+\alpha(r_t+\gamma Q(s_{t+1},a_{t+1})-Q(s_t,a_t))\).</p>
+    <p>(b) Note the max: \(Q(s_t,a_t)\leftarrow Q(s_t,a_t)+\alpha(r_t+\gamma\max_{a'}Q(s_{t+1},a')-Q(s_t,a_t))\).</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q5c–d</span><span class="tag exam">Exam-style</span><span class="lvl">16 pts</span></div>
+  <div class="q-text"><p>(c) What are the differences between SARSA and TDQ? (d) What are the differences between Q-learning and TDQ?</p></div>
+  <div class="solution">
+    <p>(c) Same update rule, different algorithms. TDQ follows a fixed policy; SARSA improves its policy and does some exploration to that end. TDQ is a prediction algorithm, SARSA a control algorithm.</p>
+    <p>(d) Similar: Q-learning improves its policy with some exploration, so it is control while TDQ is prediction. In addition the update rules differ (max), and Q-learning is off-policy.</p>
+  </div>
+</div>
+
+<div class="q" data-type="mcq" data-answer="c">
+  <div class="q-head"><span class="q-num">Q5e</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>Among the three algorithms in this question, which one can use a totally random policy to learn the optimal policy?</p></div>
+  <ol class="opts">
+    <li data-key="a">TDQ</li>
+    <li data-key="b">SARSA</li>
+    <li data-key="c">Q-learning</li>
+    <li data-key="d">none of them</li>
+  </ol>
+  <div class="solution"><p>Q-learning, since it is the only off-policy method.</p></div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q5f</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>State one advantage and one disadvantage of tabular RL methods compared to function approximation methods.</p></div>
+  <div class="solution">
+    <p><strong>Advantages:</strong> no need to figure out features; the policy improvement theorem holds; full observability.</p>
+    <p><strong>Disadvantages:</strong> scalability (time and space); no generalization.</p>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="part-b"><span class="num">B</span>Function approximation</h2>
+
+<!-- Q6 -->
+<div class="box example">
+  <span class="label">Q6 · Fall 19 MT2 Q2 · 71 pts (in-scope parts: 53)</span>
+  <p><strong>Value function approximation.</strong> The robot is trying to explore the area and find safe routes to resources. The state is the grid cell it is in. It can move in the four cardinal directions. Landmarks L1 and L2 signify a resource close by; their locations are known to the robot.</p>
+  <figure class="world" role="img" aria-label="Four by four grid, x from 1 to 4 left to right, y from 1 to 4 bottom to top. Landmark L1 at (3,3), landmark L2 at (4,2), robot at (2,1).">
+    <div class="track"><div class="cells grid" style="--cols:4">
+    <div class="cell"><span class="v">(1,4)</span></div>
+    <div class="cell"><span class="v">(2,4)</span></div>
+    <div class="cell"><span class="v">(3,4)</span></div>
+    <div class="cell"><span class="v">(4,4)</span></div>
+    <div class="cell"><span class="v">(1,3)</span></div>
+    <div class="cell"><span class="v">(2,3)</span></div>
+    <div class="cell hot"><span class="n">L1</span><span class="v">(3,3)</span></div>
+    <div class="cell"><span class="v">(4,3)</span></div>
+    <div class="cell"><span class="v">(1,2)</span></div>
+    <div class="cell"><span class="v">(2,2)</span></div>
+    <div class="cell"><span class="v">(3,2)</span></div>
+    <div class="cell hot"><span class="n">L2</span><span class="v">(4,2)</span></div>
+    <div class="cell"><span class="v">(1,1)</span></div>
+    <div class="cell start"><span class="n">🤖</span><span class="v">(2,1)</span></div>
+    <div class="cell"><span class="v">(3,1)</span></div>
+    <div class="cell"><span class="v">(4,1)</span></div>
+    </div></div>
+    <figcaption>State: (x, y) location of the robot, e.g. (2,1). Actions: up, down, left, right. Use γ = 1 (announced during the exam; the paper's figure says 0.9).</figcaption>
+  </figure>
+  <p>Features for state \(s=(x,y)\): \(f_1(s)=x\), \(f_2(s)=y\), \(f_3(s)=|x-x_{l1}|+|y-y_{l1}|\) (Manhattan distance to L1), \(f_4(s)=|x-x_{l2}|+|y-y_{l2}|\) (Manhattan distance to L2). Linear approximator \(\hat V(s,\mathbf w)=w_1f_1(s)+w_2f_2(s)+w_3f_3(s)+w_4f_4(s)=\mathbf w^\top\mathbf f(s)\).</p>
+  <p>Observed transitions:</p>
+  <p>\((2,1),-0.1\to(2,2),-0.1\to(2,3),+0.1\to(3,3),-0.2\to(3,3),-0.2\to(4,3),+1\)</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6a</span><span class="tag exam">Exam-style</span><span class="lvl">9 pts</span></div>
+  <div class="q-text"><p>Calculate the feature vectors of the first three states.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>State</th><th>f₁</th><th>f₂</th><th>f₃</th><th>f₄</th></tr></thead>
+    <tbody>
+      <tr><td>(2,1)</td><td><input data-answer="2"></td><td><input data-answer="1"></td><td><input data-answer="3"></td><td><input data-answer="3"></td></tr>
+      <tr><td>(2,2)</td><td><input data-answer="2"></td><td><input data-answer="2"></td><td><input data-answer="2"></td><td><input data-answer="2"></td></tr>
+      <tr><td>(2,3)</td><td><input data-answer="2"></td><td><input data-answer="3"></td><td><input data-answer="1"></td><td><input data-answer="3"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution"><p>L1 = (3,3), L2 = (4,2). \(\mathbf f(2,1)=[2,1,3,3]^\top\), \(\mathbf f(2,2)=[2,2,2,2]^\top\), \(\mathbf f(2,3)=[2,3,1,3]^\top\).</p></div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6b</span><span class="tag exam">Exam-style</span><span class="lvl">16 pts</span></div>
+  <div class="q-text"><p>Update the weights using the MC targets for the first two transitions, assuming the entire sequence forms an episode. Start from zero weights with α = 0.2. Give w after the second update.</p></div>
+  <div class="answers">
+    <label>\(w_1\) = <input data-answer="-0.28" data-tol="0.002"></label>
+    <label>\(w_2\) = <input data-answer="-0.38" data-tol="0.002"></label>
+    <label>\(w_3\) = <input data-answer="-0.18" data-tol="0.002"></label>
+    <label>\(w_4\) = <input data-answer="-0.18" data-tol="0.002"></label>
+  </div>
+  <div class="solution">
+    <p>Returns: \(G_2=-0.1+0.1-0.2-0.2+1=0.6\), \(G_1=-0.1+G_2=0.5\). Linear FA: \(\nabla_{\mathbf w}\mathbf w^\top\mathbf f(s)=\mathbf f(s)\); \(\mathbf w\leftarrow\mathbf w+\alpha(G_t-\mathbf w^\top\mathbf f(s_t))\mathbf f(s_t)\).</p>
+    <p>First: \(\mathbf w=0+0.2(0.5-0)[2,1,3,3]^\top=[0.2,0.1,0.3,0.3]^\top\).</p>
+    <p>Second: \(\mathbf w^\top\mathbf f(2,2)=1.8\). \(\mathbf w=[0.2,0.1,0.3,0.3]^\top+0.2(0.6-1.8)[2,2,2,2]^\top=[-0.28,-0.38,-0.18,-0.18]^\top\). (The official key prints −0.38 for \(w_4\); it is −0.18 like \(w_3\).)</p>
+  </div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q6c</span><span class="tag exam">Exam-style</span><span class="lvl">16 pts</span></div>
+  <div class="q-text"><p>Update the weights using TD(0) targets for the first two transitions. Start from zero weights with α = 0.2. Give w after the second update.</p></div>
+  <div class="answers">
+    <label>\(w_1\) = <input data-answer="-0.088" data-tol="0.001"></label>
+    <label>\(w_2\) = <input data-answer="-0.068" data-tol="0.001"></label>
+    <label>\(w_3\) = <input data-answer="-0.108" data-tol="0.001"></label>
+    <label>\(w_4\) = <input data-answer="-0.108" data-tol="0.001"></label>
+  </div>
+  <div class="solution">
+    <p>\(\mathbf w\leftarrow\mathbf w+\alpha(r+\gamma\mathbf w^\top\mathbf f(s_{t+1})-\mathbf w^\top\mathbf f(s_t))\mathbf f(s_t)\), γ = 1.</p>
+    <p>First: \(\mathbf w=0+0.2(-0.1+0-0)[2,1,3,3]^\top=[-0.04,-0.02,-0.06,-0.06]^\top\).</p>
+    <p>Second: \(\mathbf w^\top\mathbf f(2,3)=-0.38\), \(\mathbf w^\top\mathbf f(2,2)=-0.36\). \(\delta=-0.1-0.38+0.36=-0.12\). \(\mathbf w=[-0.04,-0.02,-0.06,-0.06]^\top+0.2(-0.12)[2,2,2,2]^\top=[-0.088,-0.068,-0.108,-0.108]^\top\).</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q6f</span><span class="tag exam">Exam-style</span><span class="lvl">12 pts</span></div>
+  <div class="q-text"><p>If the robot wanted to learn Q-values, how would you change the formulation? Would you add more features? What would you do to handle the addition of actions?</p></div>
+  <div class="solution">
+    <p>Multiple answers. Feature options:</p>
+    <ul>
+      <li>Concatenate a one-hot vector of dimension 4 (number of actions) to the original features.</li>
+      <li>Add the Manhattan distances to the landmarks that result if the specific action is taken in that state. These can even replace the original distance features.</li>
+      <li>Similar, but binary or three-valued (−1, 0, 1) to indicate the change in distance to the landmarks.</li>
+      <li>Something with the bearing of the action and the angle between the landmarks and the robot.</li>
+      <li>Remove the coordinates (only in combination with more landmark-relative action features, as above).</li>
+    </ul>
+    <p>Otherwise we need an exploration–exploitation strategy. The update rules are mostly similar.</p>
+  </div>
+</div>
+
+<!-- Q7 -->
+<div class="box example">
+  <span class="label">Q7 · Spring 25 MT1 Q4 · 15 pts</span>
+  <p>Same robot, grid and landmarks as Q6 (L1 = (3,3), L2 = (4,2)), same four features and linear approximator \(\hat V(s,\mathbf w)=\mathbf w^\top\mathbf f(s)\). The robot observes:</p>
+  <p>\((2,1),-0.1\to(2,2),-0.1\to(2,3),+1\)</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q7</span><span class="tag exam">Exam-style</span><span class="lvl">15 pts</span></div>
+  <div class="q-text"><p>(a) Calculate the feature vectors of the observed states. (b) Use the two observed transitions (no need to estimate anything for (2,3)) to calculate the weights with TD(0) updates, starting from zero weights, with α = 0.2 and γ = 0.5. Give w after the second update.</p></div>
+  <div class="answers">
+    <label>\(w_1\) = <input data-answer="-0.012" data-tol="0.001"></label>
+    <label>\(w_2\) = <input data-answer="0.008" data-tol="0.001"></label>
+    <label>\(w_3\) = <input data-answer="-0.032" data-tol="0.001"></label>
+    <label>\(w_4\) = <input data-answer="-0.032" data-tol="0.001"></label>
+  </div>
+  <div class="solution">
+    <p>(a) \(\mathbf f(2,1)=[2,1,3,3]^\top\), \(\mathbf f(2,2)=[2,2,2,2]^\top\), \(\mathbf f(2,3)=[2,3,1,3]^\top\).</p>
+    <p>(b) First: \(\mathbf w=0+0.2(-0.1+0.5\cdot0-0)[2,1,3,3]^\top=[-0.04,-0.02,-0.06,-0.06]^\top\).</p>
+    <p>Second: \(\delta=-0.1+0.5(-0.38)-(-0.36)=0.07\). \(\mathbf w=[-0.04,-0.02,-0.06,-0.06]^\top+0.2(0.07)[2,2,2,2]^\top=[-0.012,0.008,-0.032,-0.032]^\top\).</p>
+  </div>
+</div>
+
+<!-- Q8 -->
+<div class="box example">
+  <span class="label">Q8 · Spring 23 MT1 Q4 · 15 pts</span>
+  <p><strong>Function approximation.</strong> The robot is trying to explore the area, find safe routes to resources and avoid dangers. It can move in the four cardinal directions. Landmarks L1, L2 and L3 signify that either a resource or a danger is close by. Their locations are known to the robot.</p>
+  <figure class="world" role="img" aria-label="Four by four grid. Landmark L1 at (4,3), L2 at (2,3), L3 at (4,1), robot at (2,1).">
+    <div class="track"><div class="cells grid" style="--cols:4">
+    <div class="cell"><span class="v">(1,4)</span></div>
+    <div class="cell"><span class="v">(2,4)</span></div>
+    <div class="cell"><span class="v">(3,4)</span></div>
+    <div class="cell"><span class="v">(4,4)</span></div>
+    <div class="cell"><span class="v">(1,3)</span></div>
+    <div class="cell hot"><span class="n">L2</span><span class="v">(2,3)</span></div>
+    <div class="cell"><span class="v">(3,3)</span></div>
+    <div class="cell hot"><span class="n">L1</span><span class="v">(4,3)</span></div>
+    <div class="cell"><span class="v">(1,2)</span></div>
+    <div class="cell"><span class="v">(2,2)</span></div>
+    <div class="cell"><span class="v">(3,2)</span></div>
+    <div class="cell"><span class="v">(4,2)</span></div>
+    <div class="cell"><span class="v">(1,1)</span></div>
+    <div class="cell start"><span class="n">🤖</span><span class="v">(2,1)</span></div>
+    <div class="cell"><span class="v">(3,1)</span></div>
+    <div class="cell hot"><span class="n">L3</span><span class="v">(4,1)</span></div>
+    </div></div>
+    <figcaption>State: (x, y) location of the robot. Actions: up, down, left, right. Discount 1.0.</figcaption>
+  </figure>
+  <p>We learn Q-values of state–action pairs. The actions may be uncertain, but the features are computed as if they are not. Let \(s=(x,y)\) and \(\bar s=(\bar x_a,\bar y_a)\) the deterministic successor under action a (e.g. s = (1,1), a = U gives \(\bar s\) = (1,2)). Features:</p>
+  <ul>
+    <li>\(f_1(s,a)=|\bar x_a-x_{l1}|+|\bar y_a-y_{l1}|\) (deterministic MD to L1 after the action)</li>
+    <li>\(f_2(s,a)=|\bar x_a-x_{l2}|+|\bar y_a-y_{l2}|\) (to L2)</li>
+    <li>\(f_3(s,a)=|\bar x_a-x_{l3}|+|\bar y_a-y_{l3}|\) (to L3)</li>
+    <li>\(f_4(\cdot,\cdot)=1\) (constant)</li>
+  </ul>
+  <p>Linear approximator \(\hat Q(s,a,\mathbf w)=w_1f_1+w_2f_2+w_3f_3+w_4=\mathbf w^\top\mathbf f(s,a)\). The robot goes through (state, action, reward):</p>
+  <p>\([(1,1),R,-3]\to[(1,2),U,0]\to[(2,2),R,1]\to\dots\)</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8a</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>Fill in the state–action pair features.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Pair</th><th>f₁</th><th>f₂</th><th>f₃</th><th>f₄</th></tr></thead>
+    <tbody>
+      <tr><td>((1,1), R)</td><td><input data-answer="4"></td><td><input data-answer="2"></td><td><input data-answer="2"></td><td><input data-answer="1"></td></tr>
+      <tr><td>((1,2), U)</td><td><input data-answer="3"></td><td><input data-answer="1"></td><td><input data-answer="5"></td><td><input data-answer="1"></td></tr>
+      <tr><td>((2,2), R)</td><td><input data-answer="2"></td><td><input data-answer="2"></td><td><input data-answer="2"></td><td><input data-answer="1"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution"><p>Successors: (2,1), (1,3), (3,2). \(\mathbf f((1,1),R)=[4,2,2,1]\), \(\mathbf f((1,2),U)=[3,1,5,1]\), \(\mathbf f((2,2),R)=[2,2,2,1]\).</p></div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q8b</span><span class="tag exam">Exam-style</span><span class="lvl">12 pts</span></div>
+  <div class="q-text"><p>Perform SARSA updates on the weights for the first two transitions. Start from zero weights with α = 0.2.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th></th><th>w₁</th><th>w₂</th><th>w₃</th><th>w₄</th></tr></thead>
+    <tbody>
+      <tr><td>after T1</td><td><input data-answer="-2.4"></td><td><input data-answer="-1.2"></td><td><input data-answer="-1.2"></td><td><input data-answer="-0.6"></td></tr>
+      <tr><td>after T2</td><td><input data-answer="0.48"></td><td><input data-answer="-0.24"></td><td><input data-answer="3.6"></td><td><input data-answer="0.36"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>\(\mathbf w\leftarrow\mathbf w+\alpha(r+\gamma\hat Q(s_{t+1},a_{t+1})-\hat Q(s_t,a_t))\mathbf f(s_t,a_t)\), γ = 1.</p>
+    <p>T1: both Q's are 0, δ = −3. \(\mathbf w=0.2(-3)[4,2,2,1]^\top=[-2.4,-1.2,-1.2,-0.6]^\top\).</p>
+    <p>T2: \(\hat Q((1,2),U)=-7.2-1.2-6-0.6=-15.0\); \(\hat Q((2,2),R)=-4.8-2.4-2.4-0.6=-10.2\). δ = 0 + (−10.2) − (−15.0) = 4.8. \(\mathbf w=[-2.4,-1.2,-1.2,-0.6]^\top+0.96[3,1,5,1]^\top=[0.48,-0.24,3.6,0.36]^\top\).</p>
+  </div>
+</div>
+
+<!-- Q9 -->
+<div class="box example">
+  <span class="label">Q9 · Spring 21 MT2 Q2 · 36 pts (in-scope parts: 12)</span>
+  <p><strong>Function approximation, Monte Carlo.</strong> Same grid and landmarks as Q8 (L1 = (4,3), L2 = (2,3), L3 = (4,1)), discount 1.0, and the same three distance features \(f_1,f_2,f_3\) <em>without</em> the constant term: \(\hat Q(s,a,\mathbf w)=w_1f_1+w_2f_2+w_3f_3=\mathbf w^\top\mathbf f(s,a)\).</p>
+  <p>A previous human-guided robot explored the region and collected transition data. The robot returns to base to recharge after a while, so the data is episodic. The problem might not be so Markovian (battery charge is not in the state), so you use an MC approach. Episodes (state, action, reward):</p>
+  <p>\([(2,1),R,-5]\to[(2,2),D,-1]\to[(2,1),R,5]\to\) Terminal<br>
+  \([(1,3),U,-1]\to[(1,4),R,-3]\to[(2,4),R,2]\to\) Terminal</p>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q9c</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>Fill in the table with the features and the learning targets. The terminal state has 0 reward. The first two rows are done for you: E1T1 \(\mathbf f((2,1),R)=[3,3,1]\), target −1; E1T2 \(\mathbf f((2,2),D)=[4,2,2]\), target 4.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Row</th><th>f₁</th><th>f₂</th><th>f₃</th><th>Target</th></tr></thead>
+    <tbody>
+      <tr><td>E1T3</td><td><input data-answer="3"></td><td><input data-answer="3"></td><td><input data-answer="1"></td><td><input data-answer="5"></td></tr>
+      <tr><td>E2T1</td><td><input data-answer="4"></td><td><input data-answer="2"></td><td><input data-answer="6"></td><td><input data-answer="-2"></td></tr>
+      <tr><td>E2T2</td><td><input data-answer="3"></td><td><input data-answer="1"></td><td><input data-answer="5"></td><td><input data-answer="-1"></td></tr>
+      <tr><td>E2T3</td><td><input data-answer="2"></td><td><input data-answer="2"></td><td><input data-answer="4"></td><td><input data-answer="2"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>Targets are MC returns, \(G_t=\sum_\tau\gamma^\tau r_{t+\tau}\) with γ = 1. Episode 1: \(-5-1+5=-1\), \(-1+5=4\), \(5\). Episode 2: \(-1-3+2=-2\), \(-3+2=-1\), \(2\).</p>
+    <p>Features: \(\mathbf f((2,1),R)=[3,3,1]\) (successor (3,1)); \(\mathbf f((1,3),U)=[4,2,6]\) (successor (1,4)); \(\mathbf f((1,4),R)=[3,1,5]\) (successor (2,4)); \(\mathbf f((2,4),R)=[2,2,4]\) (successor (3,4)).</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q9d</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>Suppose you have learned the weights. How do you pick the action to perform in the current state? Give problem-relevant details.</p></div>
+  <div class="solution"><p>With the current state s = (x, y) and the weights w, compute the features \(\mathbf f(s,a)\) for all actions, then \(\hat Q(s,a)=\mathbf w^\top\mathbf f(s,a)\), and take \(\arg\max_a\mathbf w^\top\mathbf f(s,a)\).</p></div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q9e</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>Suppose you have learned the weights. Can you tell which landmarks represent resources and which represent dangers? If so, how?</p></div>
+  <div class="solution"><p>Being away from dangers and close to resources should be rewarded: distance to a danger is good, distance to a resource is bad. The features are distances, so a landmark whose distance weight is small (negative) is near a resource, and one whose weight is large (positive) is near a danger.</p></div>
+</div>
+
+<!-- Q10 -->
+<div class="box example">
+  <span class="label">Q10 · Spring 23 MT1 Q1d · 3 pts</span>
+  <p>You own an ice-cream shop in a town with N people. You have 3 cone types and 5 flavours. Customers come randomly, with probability λ per time step, order one cone type and one flavour, and pay a fixed price. If you are out of the ingredients for the desired order, the customer never comes back. You buy ingredients (cones and flavours) at a cost, and must discard them 3 days after purchase. You want to maximize long-term profit, so you want a policy for buying ingredients.</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q10</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>If you were to do it with reinforcement learning, would you need function approximation or not? Justify your answer.</p></div>
+  <div class="solution">
+    <p>Both answers can be argued.</p>
+    <p><strong>Tabular:</strong> if storage is limited (only a finite amount of ingredients) and the state space is discrete, you can set up a table and fill it. Advantage: no feature extraction. Disadvantage: the table would be relatively large and similar states would not share information.</p>
+    <p><strong>Function approximation:</strong> all state values are numerical, and there are simple features to use, e.g. whether an ingredient amount is below a threshold (set by popularity). It carries all the issues of function approximation, mainly that the features may not be informative enough.</p>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="part-c"><span class="num">C</span>Deep Q-learning</h2>
+
+<!-- Q11 -->
+<div class="box example">
+  <span class="label">Q11 · Fall 19 MT3 Q3a–b · 12 pts</span>
+  <p>Answer the following questions about applying deep learning to RL problems.</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q11a</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>What is a “replay buffer” and why is it used?</p></div>
+  <div class="solution">
+    <p>A cyclic container of a predetermined maximum size that holds transitions as tuples \((s_i,a_i,r_i,s'_i)\): current state, action, reward and next state.</p>
+    <p>In online RL the weights are updated after each transition. These transitions are correlated in most problems, since actions do not change the state much most of the time, which leads to overfitting to where the agent currently is. Sampling transitions at random from a replay buffer solves this correlation problem.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q11b</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>What is the benefit of using a target Q-function which is less frequently updated?</p></div>
+  <div class="solution"><p>In supervised learning the labels (targets) are constant. In RL we do not know the real targets and use our own estimates as targets (bootstrapping). Every update of the function approximator changes the targets, so the Q-values may not converge, or converge to wrong results. A target Q-function gives slower-changing targets, which helps convergence.</p></div>
+</div>
+
+<!-- Q12 -->
+<div class="box example">
+  <span class="label">Q12 · Spring 25 MT2 Q2 · 24 pts</span>
+  <p>State the effects, or lack thereof, of the given “tricks” on the following four issues: <strong>1. Bias, 2. Variance, 3. Non-stationary targets, 4. Correlated samples.</strong> Do not just write yes, no, positive, negative, but describe how. If there is no effect, say so. Answers can be short. <em>Wrong arguments get negative points depending on the correct answer weights.</em></p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12a</span><span class="tag exam">Exam-style</span><span class="lvl">8 pts</span></div>
+  <div class="q-text"><p>Using a replay buffer for value functions.</p></div>
+  <div class="solution">
+    <p><strong>Correlated samples</strong> (main answer, 5 pts): sequential transitions are correlated; random samples from the buffer likely are not.</p>
+    <p><strong>Variance</strong> (secondary, 3 pts): reduced, by updating on multiple uncorrelated samples instead of single transitions.</p>
+    <p><strong>Bias</strong> (bonus, 1 pt): older samples may be “too off-policy”, which increases bias, most prominently early on (primacy bias).</p>
+    <p><strong>Non-stationary targets:</strong> can be argued like bias if buffer samples differ a lot. No points.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12b</span><span class="tag exam">Exam-style</span><span class="lvl">8 pts</span></div>
+  <div class="q-text"><p>Using target networks for value functions.</p></div>
+  <div class="solution">
+    <p><strong>Non-stationary targets</strong> (8 pts): the main role. The targets change slowly, which alleviates the non-stationarity.</p>
+    <p><strong>Variance:</strong> no direct effect (unless interpreted as using value functions for TD instead of MC). <strong>Bias:</strong> no direct effect. <strong>Correlated samples:</strong> no direct effect.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q12c</span><span class="tag exam">Exam-style</span><span class="lvl">8 pts</span></div>
+  <div class="q-text"><p>Collecting multiple trajectories before policy updates.</p></div>
+  <div class="solution">
+    <p><strong>Variance</strong> (6 pts): reduced by averaging over multiple trajectories; its main role.</p>
+    <p><strong>Correlated samples</strong> (2 pts): reduced, since trajectories are collected independently.</p>
+    <p><strong>Bias:</strong> no direct effect on-policy; may increase bias if the trajectories are off-policy (depends on the argument).</p>
+    <p><strong>Non-stationary targets:</strong> indirectly for on-policy methods; “no effect” accepted.</p>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="part-d"><span class="num">D</span>Policy gradients</h2>
+
+<!-- Q13 -->
+<div class="box example">
+  <span class="label">Q13 · Fall 19 MT3 Q2 · 42 pts</span>
+  <p>We want a policy for the robot of Q6 (same grid, L1 = (3,3), L2 = (4,2)). State–action representation:</p>
+  <ul>
+    <li>\(f_1(s,a)=x_t\), \(f_2(s,a)=y_t\) (current coordinates)</li>
+    <li>\(f_3(s,a)=|x_{t+1}-x_{l1}|+|y_{t+1}-y_{l1}|\) (deterministic MD to L1 after taking a)</li>
+    <li>\(f_4(s,a)=|x_{t+1}-x_{l2}|+|y_{t+1}-y_{l2}|\) (deterministic MD to L2 after taking a)</li>
+  </ul>
+  <p>The policy is a linear softmax: \(h(s,a,\mathbf w)=\mathbf w^\top\mathbf f(s,a)\), \(\pi_{\mathbf w}(a\mid s)=\dfrac{e^{h(s,a,\mathbf w)}}{\sum_{a'}e^{h(s,a',\mathbf w)}}\).</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13a</span><span class="tag exam">Exam-style</span><span class="lvl">15 pts</span></div>
+  <div class="q-text"><p>Derive the eligibility vector, \(\nabla_{\mathbf w}\log\pi_{\mathbf w}(a\mid s)\), for this type of policy.</p></div>
+  <div class="solution">
+    \[\log\pi_{\mathbf w}(a\mid s)=\mathbf w^\top\mathbf f(s,a)-\log\sum_{a'}e^{\mathbf w^\top\mathbf f(s,a')}\]
+    \[\nabla_{\mathbf w}\log\sum_{a'}e^{\mathbf w^\top\mathbf f(s,a')}=\frac{\sum_{a'}e^{\mathbf w^\top\mathbf f(s,a')}\mathbf f(s,a')}{\sum_{a'}e^{\mathbf w^\top\mathbf f(s,a')}}=\sum_{a'}\pi_{\mathbf w}(a'\mid s)\mathbf f(s,a')\]
+    \[\Rightarrow\ \nabla_{\mathbf w}\log\pi_{\mathbf w}(a\mid s)=\mathbf f(s,a)-\sum_{a'}\pi_{\mathbf w}(a'\mid s)\mathbf f(s,a')\]
+  </div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q13b</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>Assume the actions are deterministic and the robot, starting at (2,1), follows the actions up, right, right, up, and then the episode ends. Calculate the feature vectors of the first two state–action pairs.</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th>Pair</th><th>f₁</th><th>f₂</th><th>f₃</th><th>f₄</th></tr></thead>
+    <tbody>
+      <tr><td>((2,1), up)</td><td><input data-answer="2"></td><td><input data-answer="1"></td><td><input data-answer="2"></td><td><input data-answer="2"></td></tr>
+      <tr><td>((2,2), right)</td><td><input data-answer="2"></td><td><input data-answer="2"></td><td><input data-answer="1"></td><td><input data-answer="1"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution"><p>Sequence: [(2,1), up] → [(2,2), right] → [(3,2), right] → [(4,2), up] → [(4,3), ·]. \(\mathbf f((2,1),\text{up})=[2,1,2,2]^\top\), \(\mathbf f((2,2),\text{right})=[2,2,1,1]^\top\), \(\mathbf f((3,2),\text{right})=[3,2,2,0]^\top\), \(\mathbf f((4,2),\text{up})=[4,2,1,1]^\top\).</p></div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q13c</span><span class="tag exam">Exam-style</span><span class="lvl">9 pts</span></div>
+  <div class="q-text"><p>The robot receives −0.1 after each of the first three actions and +1 after the last. Starting from \(\mathbf w=[0,0,-0.1,-0.1]^\top\) and using α = 0.2, calculate Δw for the first step with Monte Carlo returns. (A blocked move leaves the robot in place.)</p></div>
+  <div class="answers">
+    <label>\(\Delta w_1\) = <input data-answer="0" data-tol="0.001"></label>
+    <label>\(\Delta w_2\) = <input data-answer="0" data-tol="0.001"></label>
+    <label>\(\Delta w_3\) = <input data-answer="-0.0866" data-tol="0.002"></label>
+    <label>\(\Delta w_4\) = <input data-answer="-0.0866" data-tol="0.002"></label>
+  </div>
+  <div class="solution">
+    <p>\(\Delta\mathbf w=\alpha G\,\nabla_{\mathbf w}\log\pi_{\mathbf w}(a\mid s)\). \(G=-0.1-0.1-0.1+1=0.7\); s = (2,1), a = up.</p>
+    <p>\(\mathbf f(s,\text{up})=[2,1,2,2]\), \(\mathbf f(s,\text{down})=[2,1,3,3]\) (blocked, stays at (2,1)), \(\mathbf f(s,\text{left})=[2,1,4,4]\), \(\mathbf f(s,\text{right})=[2,1,2,2]\).</p>
+    <p>\(h\): up −0.4, down −0.6, left −0.8, right −0.4. With \(C=2+e^{-0.2}+e^{-0.4}=3.489\): π(up) = π(right) = 1/C, π(down) = \(e^{-0.2}/C\), π(left) = \(e^{-0.4}/C\).</p>
+    <p>\(\sum_{a'}\pi f_3=(2+3e^{-0.2}+4e^{-0.4}+2)/C=2.619\), so the score's 3rd and 4th entries are \(2-2.619=-(e^{-0.2}+2e^{-0.4})/C=-0.619\); entries 1–2 are 0 (same for every action).</p>
+    <p>\(\Delta\mathbf w=0.2\cdot0.7\cdot[0,0,-0.619,-0.619]^\top=[0,0,-0.0866,-0.0866]^\top\). (The official key writes \(+0.14(e^{-0.2}+2e^{-0.4})/C\): a sign slip. Up has the smallest distances, so raising its probability needs more negative distance weights.)</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13d</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>This approach has high variance. What would you do to reduce the variance? Add as much concrete detail as you can.</p></div>
+  <div class="solution">
+    <p>Add a value-function baseline (partial credit for using a TD approach instead of MC, not entirely applicable here since γ = 1). Details:</p>
+    <ul>
+      <li>Use a function approximator \(V(s,\mathbf v)\approx V^\pi(s)\) and state its form (e.g. linear).</li>
+      <li>Its input is a state representation; the given features are for state–action pairs!</li>
+      <li>Update with the advantage \(G-V(s)\). Here G plays the role of Q(s, a); since we are not bootstrapping, do not add another approximator for Q(s, a).</li>
+    </ul>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q13e</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>If we were to use an actor-critic method, what else would we need?</p></div>
+  <div class="solution"><p>On top of the previous part, we now bootstrap: update with \(r+V(s',\mathbf v)-V(s,\mathbf v)\), where s is the current and s′ the next state. We can now update at every step instead of waiting for the episode to end.</p></div>
+</div>
+
+<!-- Q14 -->
+<div class="box example">
+  <span class="label">Q14 · Spring 23 MT1 Q5 · 20 pts</span>
+  <p><strong>Policy-based methods.</strong> You want to train an agent that plays Rock-Paper-Scissors (RPS), a two-player game with actions r, p, s. Both players pick simultaneously. Same action: draw, both get 0. Otherwise r beats s, p beats r, s beats p; the winner gets +1, the loser −1. The game then resets. Your agent plays against an opponent with a stationary but potentially stochastic policy. You want to learn a policy with a policy gradient method.</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14a</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>Formulate this RPS problem for the vanilla REINFORCE algorithm (no baseline). State your assumptions clearly. You can assume there are only T rounds. Define the state space, the action space, the features, the policy parametrization, and what constitutes an episode.</p></div>
+  <div class="solution">
+    <p>Open-ended; the main choice is the state. Two expected approaches:</p>
+    <p><strong>Stateless:</strong> learn action probabilities regardless of history (a bandit problem). Actions r, p, s. Features: one-hot of the action (3-dim). Softmax policy. One episode = one game.</p>
+    <p><strong>One-step opponent history:</strong> state = the opponent's previous choice (3 values). Actions r, p, s. Features: one-hot of the (state, action) pair, 3 × 3 = 9-dim. Softmax policy. One episode = one game.</p>
+    <p>Longer histories (or both players' moves) are possible but blow up the parametrization unless you use tricks such as recurrent networks, and make part (b) very hard by hand.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q14b</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>Your agent played the games [(r, p), (p, p), (s, r), (p, s)] (first player is your agent). Perform one step of policy gradient update based on your formulation in part (a).</p></div>
+  <div class="solution">
+    <p>One-step opponent history, update on the last game. \(h(s,a,\mathbf w)=\mathbf w^\top\mathbf f(s,a)\), softmax over the three actions, \(\mathbf w\leftarrow\mathbf w+\alpha R\,\nabla_{\mathbf w}\log\pi(a\mid s,\mathbf w)\) (one game per episode, so the return is the reward), with \(\nabla_{\mathbf w}\log\pi=\mathbf f(s,a)-\sum_{a'}\pi(a'\mid s)\mathbf f(s,a')\).</p>
+    <p>State: the opponent's previous move, r. Action: p. Outcome of (p, s): the agent loses, R = −1. Start from w = 0, so π(·|r) = 1/3 for each action.</p>
+    <p>Only the three (r, ·) entries are non-zero: score = \(\mathbf e_{(r,p)}-\tfrac13(\mathbf e_{(r,r)}+\mathbf e_{(r,p)}+\mathbf e_{(r,s)})\), i.e. (r,r): −1/3, (r,p): +2/3, (r,s): −1/3.</p>
+    <p>With α = 0.2: \(\Delta w_{(r,r)}=1/15\), \(\Delta w_{(r,p)}=-2/15\), \(\Delta w_{(r,s)}=1/15\), all others 0. The losing pair (opponent r, agent p) is penalized. (The official key averages over all nine pairs, π = 1/9, and gets 1/45 and −8/45; the softmax runs over the three actions in state r.)</p>
+  </div>
+</div>
+
+<!-- Q15 -->
+<div class="box example">
+  <span class="label">Q15 · Spring 21 MT2 Q3 · 35 pts</span>
+  <p><strong>Actor-critic methods.</strong> You want to keep an inverted pendulum upright. MDP formulation:</p>
+  <ul>
+    <li>Action: the control torque u. State: angular position and velocity, \(s=[\theta,\dot\theta]\).</li>
+    <li>Dense reward (staying upright and consuming low energy): \(R(s,u)=-\theta^2-\beta u^2\).</li>
+    <li>Sparse reward (near the top with near-zero velocity): \(R(s)=+1\) if \(|\theta|&lt;\epsilon_1\) and \(|\dot\theta|&lt;\epsilon_2\), 0 otherwise.</li>
+    <li>Discount factor γ = 1.0.</li>
+  </ul>
+  <p>You use the advantage actor-critic algorithm (with value-function estimation instead of Q-values). To keep the action continuous, the policy is Gaussian:</p>
+  \[\mu(s,\mathbf w)=\mathbf w^\top\mathbf f(s),\qquad \pi_{\mathbf w}(a\mid s)\sim\mathcal N(\mu(s,\mathbf w),\sigma),\qquad \mathrm{pdf}(a)=\frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{(a-\mu(s,\mathbf w))^2}{2\sigma^2}}\]
+  <p>w is the parameter vector, f(s) the state feature vector, σ a constant standard deviation.</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q15a</span><span class="tag exam">Exam-style</span><span class="lvl">12 pts</span></div>
+  <div class="q-text"><p>Derive the eligibility vector \(\nabla_{\mathbf w}\log\pi_{\mathbf w}(a\mid s)\) for this policy. Keep everything generic.</p></div>
+  <div class="solution">
+    \[\log\Big(\frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{(a-\mathbf w^\top\mathbf f(s))^2}{2\sigma^2}}\Big)=-\frac{(a-\mathbf w^\top\mathbf f(s))^2}{2\sigma^2}-0.5\log(2\pi\sigma^2)\]
+    \[\nabla_{\mathbf w}\log\pi_{\mathbf w}(a\mid s)=\frac{a-\mathbf w^\top\mathbf f(s)}{\sigma^2}\,\mathbf f(s)\]
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q15b</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>What would be your features f(s) for the inverted pendulum problem?</p></div>
+  <div class="solution">
+    <ul>
+      <li>The state itself, \(\mathbf f(s)=[\theta,\dot\theta]\) (the expected answer). With linear FA this gives very large torques when the pendulum is fully upside down, where gravity's influence is lower.</li>
+      <li>Gravity's effect is proportional to sin θ: \(\mathbf f(s)=[\sin\theta,\dot\theta]\). But it cannot generate torque when stopped fully upside down, since sin π = 0.</li>
+      <li>Their combination \([\theta,\sin\theta,\dot\theta]\).</li>
+    </ul>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q15c</span><span class="tag exam">Exam-style</span><span class="lvl">3 pts</span></div>
+  <div class="q-text"><p>You also use linear FA for the critic, \(V(s,\mathbf v)=\mathbf v^\top\mathbf f_V(s)\). Would you use the same features? If not, what would they be?</p></div>
+  <div class="solution"><p>“Same features” was accepted, but it is not a good idea: states symmetric about the vertical should have the same value, e.g. [θ = −π/3, θ̇ = 0.01] and [θ = π/3, θ̇ = −0.01]. Use features that respect this symmetry.</p></div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q15d</span><span class="tag exam">Exam-style</span><span class="lvl">4 pts</span></div>
+  <div class="q-text"><p>Which of the two reward formulations would converge faster? Justify.</p></div>
+  <div class="solution"><p>The dense reward. With the sparse one, most of the state space gives no information, so the learner must stumble on the solution during exploration. The dense reward hints toward the solution at every step (assuming β is not chosen poorly, i.e. not too big).</p></div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q15e</span><span class="tag exam">Exam-style</span><span class="lvl">13 pts</span></div>
+  <div class="q-text"><p>Update both the critic and the actor for the transitions below, with σ = 0.2, features \(\mathbf f(s)=s=[\theta,\dot\theta]\) for both actor and critic, zero initial weights for both, dense rewards with β = 1, and learning rate α = 0.2.</p>
+  <p>\(s_t=[0.4,-0.5]\), \(u_t=-0.2\)<br>
+  \(s_{t+1}=[0.3,-0.4]\), \(u_{t+1}=\mu(s_{t+1})-0.05\) (to simulate sampling)<br>
+  \(s_{t+2}=[0.25,-0.2]\)</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th></th><th>v₁</th><th>v₂</th><th>w₁</th><th>w₂</th></tr></thead>
+    <tbody>
+      <tr><td>after transition 1</td><td><input data-answer="-0.016" data-tol="0.0005"></td><td><input data-answer="0.02" data-tol="0.0005"></td><td><input data-answer="0.08" data-tol="0.0005"></td><td><input data-answer="-0.1" data-tol="0.0005"></td></tr>
+      <tr><td>after transition 2</td><td><input data-answer="-0.0211" data-tol="0.0005"></td><td><input data-answer="0.0268" data-tol="0.0005"></td><td><input data-answer="0.0864" data-tol="0.0005"></td><td><input data-answer="-0.1085" data-tol="0.0005"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>Critic: \(\mathbf v\leftarrow\mathbf v+\alpha\delta\mathbf f(s)\). Actor: \(\mathbf w\leftarrow\mathbf w+\alpha\delta\frac{a-\mathbf w^\top\mathbf f(s)}{\sigma^2}\mathbf f(s)\). \(\delta=r+\gamma V(s')-V(s)\), γ = 1.</p>
+    <p><strong>Transition 1.</strong> \(r_t=-0.4^2-0.2^2=-0.2\). All values are 0, so δ = −0.2. \(\mathbf v=0.2(-0.2)[0.4,-0.5]=[-0.016,0.02]\). \(\mathbf w=0.2(-0.2)\frac{-0.2-0}{0.04}[0.4,-0.5]=[0.08,-0.1]\).</p>
+    <p><strong>Transition 2.</strong> \(\mu(s_{t+1})=0.08(0.3)-0.1(-0.4)=0.064\), so \(u_{t+1}=0.014\). \(r_{t+1}=-0.3^2-0.014^2=-0.0902\). \(V(s_{t+2})=-0.016(0.25)+0.02(-0.2)=-0.008\). \(V(s_{t+1})=-0.016(0.3)+0.02(-0.4)=-0.0128\). δ = −0.0902 − 0.008 + 0.0128 = −0.0854.</p>
+    <p>\(\mathbf v=[-0.016,0.02]+0.2(-0.0854)[0.3,-0.4]=[-0.0211,0.0268]\). \(\mathbf w=[0.08,-0.1]+0.2(-0.0854)\frac{0.014-0.064}{0.04}[0.3,-0.4]=[0.0864,-0.1085]\).</p>
+  </div>
+</div>
+
+<!-- Q16 -->
+<div class="box example">
+  <span class="label">Q16 · Spring 25 MT2 Q1 · 32 pts</span>
+  <p>You send requests to a server for it to process. You want the server to handle as many as possible, but sending too many may slow it down, resulting in unhandled requests (other things may also cause this). Unhandled requests are dropped. Let \(q_t\) be the number of requests you send at time t and \(p_t\) the number the server handled. You use the Advantage Actor-Critic algorithm with linear function approximation:</p>
+  <ul>
+    <li>Action: number of requests sent, \(a_t=q_t\). Reward: number handled, \(r_t=p_t\).</li>
+    <li>State features: total requests sent and total handled in the previous two time steps, plus a bias: \(\mathbf f(s_t)=[q_{t-1}+q_{t-2},\ r_{t-1}+r_{t-2},\ 1]^\top\).</li>
+    <li>γ = 0.5. Value approximation \(V(s)=\mathbf w^\top\mathbf f(s)\). Learning rate α = 0.005.</li>
+    <li>Policy: Poisson, \(\pi(a\mid s)=\dfrac{\lambda^a(s)e^{-\lambda(s)}}{a!}\) with \(\lambda(s)=\boldsymbol\theta^\top\mathbf f(s)\).</li>
+  </ul>
+  <p>Transitions (you update at the end of t = 3): \((q_1=5,p_1=3),\ (q_2=4,p_2=3),\ (q_3=5,p_3=3)\).</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q16a</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>Show that \(\nabla_{\boldsymbol\theta}\ln\pi(a\mid s)=a\dfrac{\mathbf f(s)}{\boldsymbol\theta^\top\mathbf f(s)}-\mathbf f(s)\).</p></div>
+  <div class="solution">
+    \[\ln\pi(a\mid s)=a\ln\lambda(s)-\lambda(s)-\ln(a!)=a\ln(\boldsymbol\theta^\top\mathbf f(s))-\boldsymbol\theta^\top\mathbf f(s)-\ln(a!)\]
+    \[\nabla_{\boldsymbol\theta}\ln\pi(a\mid s)=a\frac{\nabla_{\boldsymbol\theta}(\boldsymbol\theta^\top\mathbf f(s))}{\boldsymbol\theta^\top\mathbf f(s)}-\nabla_{\boldsymbol\theta}(\boldsymbol\theta^\top\mathbf f(s))=a\frac{\mathbf f(s)}{\boldsymbol\theta^\top\mathbf f(s)}-\mathbf f(s)\]
+  </div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q16b</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>Fill out: \(\mathbf f(s_3)\), \(a_3\), \(r_3\), \(\mathbf f(s_4)\).</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th></th><th>1st</th><th>2nd</th><th>3rd</th></tr></thead>
+    <tbody>
+      <tr><td>\(\mathbf f(s_3)\)</td><td><input data-answer="9"></td><td><input data-answer="6"></td><td><input data-answer="1"></td></tr>
+      <tr><td>\(\mathbf f(s_4)\)</td><td><input data-answer="9"></td><td><input data-answer="6"></td><td><input data-answer="1"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="answers">
+    <label>\(a_3\) = <input data-answer="5"></label>
+    <label>\(r_3\) = <input data-answer="3"></label>
+  </div>
+  <div class="solution"><p>\(\mathbf f(s_3)=[q_1+q_2,r_1+r_2,1]=[9,6,1]\). \(a_3=q_3=5\). \(r_3=p_3=3\). \(\mathbf f(s_4)=[q_2+q_3,r_2+r_3,1]=[9,6,1]\).</p></div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q16c</span><span class="tag exam">Exam-style</span><span class="lvl">8 pts</span></div>
+  <div class="q-text"><p>What is the value-function parameter update Δw for t = 3, given \(\mathbf w=[-1,2,3]^\top\)?</p></div>
+  <div class="answers">
+    <label>δ = <input data-answer="0" data-tol="0.001"></label>
+    <label>\(\Delta w_1\) = <input data-answer="0" data-tol="0.001"></label>
+    <label>\(\Delta w_2\) = <input data-answer="0" data-tol="0.001"></label>
+    <label>\(\Delta w_3\) = <input data-answer="0" data-tol="0.001"></label>
+  </div>
+  <div class="solution">
+    <p>\(\Delta\mathbf w=\alpha(r_3+\gamma\mathbf w^\top\mathbf f(s_4)-\mathbf w^\top\mathbf f(s_3))\mathbf f(s_3)\).</p>
+    <p>\(\mathbf w^\top\mathbf f(s_4)=\mathbf w^\top\mathbf f(s_3)=-9+12+3=6\). \(\Delta\mathbf w=0.005(3+0.5\cdot6-6)[9,6,1]^\top=0.005\cdot0\cdot[9,6,1]^\top=[0,0,0]^\top\). “The TD error is zero but I wanted to see individual calculations.”</p>
+  </div>
+</div>
+
+<div class="q" data-type="num">
+  <div class="q-head"><span class="q-num">Q16d</span><span class="tag exam">Exam-style</span><span class="lvl">8 pts</span></div>
+  <div class="q-text"><p>What is the policy parameter update Δθ for t = 3, given \(\boldsymbol\theta=[1,-1,-2]^\top\)?</p></div>
+  <div class="answers table-wrap"><table class="grid">
+    <thead><tr><th></th><th>1st</th><th>2nd</th><th>3rd</th></tr></thead>
+    <tbody>
+      <tr><td>\(\nabla_{\boldsymbol\theta}\ln\pi(a_3\mid s_3)\)</td><td><input data-answer="36"></td><td><input data-answer="24"></td><td><input data-answer="4"></td></tr>
+      <tr><td>\(\Delta\boldsymbol\theta\)</td><td><input data-answer="0" data-tol="0.001"></td><td><input data-answer="0" data-tol="0.001"></td><td><input data-answer="0" data-tol="0.001"></td></tr>
+    </tbody>
+  </table></div>
+  <div class="solution">
+    <p>\(\Delta\boldsymbol\theta=\alpha\delta\nabla_{\boldsymbol\theta}\ln\pi_{\boldsymbol\theta}(a\mid s)\), δ = 0 from the previous part.</p>
+    <p>\(\boldsymbol\theta^\top\mathbf f(s_3)=9-6-2=1\). Score \(=5\frac{[9,6,1]}{1}-[9,6,1]=4[9,6,1]=[36,24,4]\). \(\Delta\boldsymbol\theta=0.005\cdot0\cdot[36,24,4]=[0,0,0]\).</p>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="part-e"><span class="num">E</span>True or false</h2>
+<p class="small muted">Spring 21 MT3 Q1 (4 pts each) and Spring 23 MT2 Q1 (3 pts each); items outside slides 5–8 removed.</p>
+
+<div class="q" data-type="mcq" data-answer="f">
+  <div class="q-head"><span class="q-num">T1</span><span class="tag exam">Spring 21 MT3</span></div>
+  <div class="q-text"><p>Replay buffer can be used with on-policy methods.</p></div>
+  <ol class="opts"><li data-key="t">True</li><li data-key="f">False</li></ol>
+  <div class="solution"><p>False.</p></div>
+</div>
+
+<div class="q" data-type="mcq" data-answer="f">
+  <div class="q-head"><span class="q-num">T2</span><span class="tag exam">Spring 21 MT3</span></div>
+  <div class="q-text"><p>Polyak averaging in Q-learning is used to break correlation between transitions.</p></div>
+  <ol class="opts"><li data-key="t">True</li><li data-key="f">False</li></ol>
+  <div class="solution"><p>False.</p></div>
+</div>
+
+<div class="q" data-type="mcq" data-answer="t">
+  <div class="q-head"><span class="q-num">T3</span><span class="tag exam">Spring 21 MT3</span></div>
+  <div class="q-text"><p>We still have the maximum bias in Q-learning in a completely deterministic problem.</p></div>
+  <ol class="opts"><li data-key="t">True</li><li data-key="f">False</li></ol>
+  <div class="solution"><p>True for function approximation, due to representation errors. Tabular or approximate was not specified, so both answers were accepted.</p></div>
+</div>
+
+<div class="q" data-type="mcq" data-answer="t">
+  <div class="q-head"><span class="q-num">T4</span><span class="tag exam">Spring 23 MT2</span></div>
+  <div class="q-text"><p>A replay buffer is helpful in breaking correlations.</p></div>
+  <ol class="opts"><li data-key="t">True</li><li data-key="f">False</li></ol>
+  <div class="solution"><p>True.</p></div>
+</div>
+
+<div class="q" data-type="mcq" data-answer="f">
+  <div class="q-head"><span class="q-num">T5</span><span class="tag exam">Spring 23 MT2</span></div>
+  <div class="q-text"><p>The choice of policy parametrization has no effect on vanilla policy gradient algorithms.</p></div>
+  <ol class="opts"><li data-key="t">True</li><li data-key="f">False</li></ol>
+  <div class="solution"><p>False.</p></div>
+</div>
+
+<div class="q" data-type="mcq" data-answer="f">
+  <div class="q-head"><span class="q-num">T6</span><span class="tag exam">Spring 23 MT2</span></div>
+  <div class="q-text"><p>Polyak averaging in Q-learning is used to deal with out-of-distribution states.</p></div>
+  <ol class="opts"><li data-key="t">True</li><li data-key="f">False</li></ol>
+  <div class="solution"><p>False.</p></div>
+</div>
+
+<div class="q" data-type="mcq" data-answer="t">
+  <div class="q-head"><span class="q-num">T7</span><span class="tag exam">Spring 23 MT2</span></div>
+  <div class="q-text"><p>A way to reduce high variance in policy gradient methods is to use multiple rollouts for gradient calculation.</p></div>
+  <ol class="opts"><li data-key="t">True</li><li data-key="f">False</li></ol>
+  <div class="solution"><p>True.</p></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="part-f"><span class="num">F</span>Open-ended</h2>
+
+<!-- Q17 -->
+<div class="box example">
+  <span class="label">Q17 · Spring 25 MT2 Q3 · 30 pts</span>
+  <p>For the following problems, suggest an RL algorithm. State your reasons for your selection. Clearly state any assumptions you make as well.</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q17a</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>You are controlling a difficult-to-model continuous chemical process and want to maximize yield. There are multiple continuous variables you can control (e.g. input temperature, pressure, catalyzer amount). You can measure the output yield and temperature at multiple locations within the process. There are also things you cannot measure or control, like humidity and flow conditions within the equipment.</p></div>
+  <div class="solution">
+    <p>Difficult to model, so model-free RL. Continuous state and action spaces: policy search or actor-critic methods (main answer, up to 7 pts).</p>
+    <p>The process is temporally continuous, so an MC method cannot be used (2 pts). A deep learning approach, since the problem is difficult with a multi-dimensional action (multi-output vs separate policies) (1 pt). Include history in the state to handle the unmeasurable quantities, i.e. partial observability (3 pts). Reward: yield.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q17b</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>You want to learn when to change lanes on a 3-lane highway for an autonomous car, keeping your speed as close to the speed limit as possible. Five discrete actions: slow down, speed up, keep speed, switch to left lane, switch to right lane. Another controller executes the selected action. You know the locations of all cars in all lanes within 50 meters (a 100 m × 3-lane rectangle). You have access to car data for a similar highway.</p></div>
+  <div class="solution">
+    <p>Large state space (deep networks), discrete actions and existing data (off-policy) imply Deep Q-Learning (5 pts).</p>
+    <p>State: an image/map (or a stack of them) of the observable region showing cars, lanes, undrivable areas (2 pts). The offline data can pre-train the Q-network or be used alongside the replay buffer (3 pts). Reward: not colliding + maintaining speed.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q17c</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>You are investing in a fast-paced market for a single commodity with other investors present. It is zero-sum: for some to win, others must lose, so investors usually change their behaviour. You want to maximize the money you make. Sellers post the number of shares and their asking price; buyers post the number of shares and their bidding price. The highest bid and lowest ask are compared; if the bid is higher, the corresponding amount is sold to the buyer at the seller's asking price. At any moment you see the lowest 5 asking prices and share counts and the top 5 bidding prices and share counts, but not the individual sellers or buyers. You decide whether to sell or buy, the amount of shares and their prices. You can make simplifying assumptions.</p></div>
+  <div class="solution">
+    <p>Very open-ended. What is graded:</p>
+    <ul>
+      <li>Non-stationary environment: an appropriate online algorithm (the key names PPO<span class="src" title="Not in slides 5–8 (PPO)">🌐</span>).</li>
+      <li>Any simplifying assumptions (e.g. buy or sell a constant amount vs also deciding the price).</li>
+      <li>How to represent the value/advantage and the policy (or policies).</li>
+      <li>A notion of risk.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- Q18 -->
+<div class="box example">
+  <span class="label">Q18 · Spring 21 MT3 Q2 · 72 pts</span>
+  <p>You are graded on your approach: formulation, choice of algorithm and its reasons, whether you use what you chose correctly, and the learning plan (e.g. how you collect data/transitions). This is a hypothetical problem.</p>
+  <p>A bank contacts your consultancy. If a customer is behind on a loan payment, the bank reminds (or tries to persuade) them to pay, by text message or phone call. It starts contacting the customer on the first late day and texts or calls every day until the 30th day; after that, more formal means are used (out of scope). Currently, text vs call is decided by user segment and existing debt. The segments are coarse (5 segments for 100 000 loan customers), decided by the customer's importance. They want a more precise approach. You learn:</p>
+  <ul>
+    <li>User information: demographics (age, gender, education, employment, marital status, number of children etc.), transaction data (bank and credit-card statements; time-stamped cash inflow and outflow) and user segment.</li>
+    <li>Loan information: total amount, monthly payment amount, total length, current age and interest rate.</li>
+    <li>Calling is usually more effective but costs more, since it needs human operators. A text costs 0.1 units of money, a call 1 unit.</li>
+    <li>The bank texts or calls every day between the 1st and the 30th, and stops contacting the customer once they pay.</li>
+    <li>The bank has logs (all information including past text/call decisions) going back two years.</li>
+  </ul>
+  <p>Things to consider: Are there reward terms other than the obvious ones? Would a bank be comfortable with too much trial and error? Does the number of previous texts and calls matter?</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q18a</span><span class="tag exam">Exam-style</span><span class="lvl">30 pts</span></div>
+  <div class="q-text"><p>Formulate this problem as an MDP: state space, action space, reward function, discount factor, start-state distribution, transition model and, if applicable, terminal states. If something is not given and you need it, choose it and justify. If you are not going to use it, say so and why.</p></div>
+  <div class="solution">
+    <ul>
+      <li><strong>State (8):</strong> demographics + transaction features (not raw data: e.g. last 3 months' spending, debt-to-income, income minus spending) + payment history (paid on time within the last year) + previous contact actions this period (number of calls/texts; calls can split into picked up / not) + lateness in days + loan information + other (credit score, payment history).</li>
+      <li><strong>Action (4):</strong> call or text.</li>
+      <li><strong>Reward (6):</strong> R(s, text) = −0.1, R(s, call) = −1, R(paid) = monthly payment amount. Optionally split missed vs reached calls (missed a bit more negative), factor in interest, or shape so customers are less likely to get calls early in the month.</li>
+      <li><strong>Discount (3):</strong> money now is worth more than later (opportunity cost, inflation), so γ &lt; 1, set from daily interest rates.</li>
+      <li><strong>Start distribution (1):</strong> no clear one.</li>
+      <li><strong>Transitions (4):</strong> user features may change randomly; action history and lateness are deterministic. With RL we assume no access to this model.</li>
+      <li><strong>Terminal (4):</strong> the user pays or lateness exceeds 30 days, so every episode terminates.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q18b</span><span class="tag exam">Exam-style</span><span class="lvl">20 pts</span></div>
+  <div class="q-text"><p>Choose an RL algorithm consistent with your formulation and justify it. Say whether you use the state space as is or extract new features, and the parametric shape of your functions (value / Q-value and, if explicit, the policy) if you use function approximation.</p></div>
+  <div class="solution">
+    <ul>
+      <li>Continuous and fairly high-dimensional state: tabular methods do not make sense.</li>
+      <li>A bank will most likely not let a randomly exploring algorithm make decisions, so use batch RL only, or an initial learning phase (supervised or batch RL) followed by online RL.</li>
+      <li>Of the methods in class, only approximate Q-learning works in a batch setting (off-policy; also called fitted Q-iteration). Alternatives: batch Q-learning pre-training then online; or supervised pre-training of a policy on the bank's data (π(s) = a) then a policy gradient method, perhaps with an initial V(s) learned by MC on the logs to kick-start advantage estimation.</li>
+      <li>Representation: a neural network for expressivity and differentiability (tree ensembles also possible for batch). Handle maximization bias (e.g. Double Q-learning). Use the state as is and let the network learn the representation.</li>
+      <li>Off-policy learning is not the same as batch learning, although the methods are related.</li>
+    </ul>
+    <p>Grading: method and justification 6; function details (or discretization) 8; connection to part (a) 6.</p>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q18c</span><span class="tag exam">Exam-style</span><span class="lvl">10 pts</span></div>
+  <div class="q-text"><p>What is your learning plan? What data do you use: existing transition/episode data, or data you collect? If you collect it, how do you handle the exploration–exploitation trade-off? Are there risks in exploring and, if so, how do you mitigate them?</p></div>
+  <div class="solution">
+    <ol>
+      <li><strong>Data:</strong> use the logs as batch data for Q-learning. If deployed, re-learn after each month (not online, due to convergence issues).</li>
+      <li><strong>Exploration:</strong> batch Q-learning cannot explore, and the logged policy was not explorative (banks cannot take the chance). Exploration is only possible after deployment; at the start we only need to beat the existing strategy.</li>
+      <li><strong>Risk:</strong> exploring in the real world means bad decisions that cost revenue. Mitigate with hand-crafted rules, among other more advanced options.</li>
+    </ol>
+  </div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q18d</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>How do you decide whether to deploy your solution or not? (Hint: does it have to be good in the absolute or the relative sense?)</p></div>
+  <div class="solution"><p>Offline, performance is hard to measure: comparing the current and learned strategies with the learned Q-values is not fair, so real data is needed. Middle ground: A/B testing without full deployment. Deploy both the current and the learned policy, perhaps to a smaller population; if the learned one is better, go with it. Full deployment to test is too risky, and comparing against past success rates assumes a stationary data distribution.</p></div>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q18e</span><span class="tag exam">Exam-style</span><span class="lvl">6 pts</span></div>
+  <div class="q-text"><p>Texts can go to all customers automatically, but calls need human operators, so the number of calls per day is limited. Your method may recommend more calls than the limit. How do you deal with this? (Hint: there is a vanilla solution that needs no change to the algorithm and no re-learning.)</p></div>
+  <div class="solution">
+    <p>With call limit N:</p>
+    <ul>
+      <li>Q-learning: sort customers by the Q-value of the call action and call the first N (optionally also those whose text Q-value is higher).</li>
+      <li>Policy-based or actor-critic: sort by the call-action probability, same steps.</li>
+      <li>A deterministic policy without Q-values: pick N at random among those with a suggested call. (Uniform random: 2 pts.)</li>
+    </ul>
+  </div>
+</div>
+
+<!-- Q19 -->
+<div class="box example">
+  <span class="label">Q19 · Spring 23 MT2 Q2 · 70 pts (in-scope parts: 65)</span>
+  <p><strong>Better cheesy puffs through RL.</strong> A snack company makes cheesy puffs. Cornmeal and water are mixed into a batter that is continuously fed to an extruder. The extruder applies pressure and forces it through a small opening; the pressure heats the batter above water's boiling point at regular atmospheric pressure. The mixture is cut before exiting; as it exits, the water turns to steam and expands the cornmeal to its puffy shape. The piece is then seasoned (cheese, salt, secret spices, oil) and cooked at a certain temperature.</p>
+  <p>External factors affect quality: cornmeal source, environment temperature and humidity, machine wear and tear, etc. The company wants more consistency despite these disturbances. Human operators run the extruder and cooker, take samples at random intervals and check shape, size and puffiness; if anything is out of spec, they adjust the process. They control: cornmeal-to-water ratio, extruder pressure (which also affects how fast the batter moves), cutting speed, and cooking temperature. Some have combined effects (e.g. pressure and cutting speed together influence shape and size).</p>
+  <p>Manual checks are too slow and may waste batches. The company wants computer vision and an operator decision aid (suggesting adjustments to the controls), perhaps one day a fully automated system. The external disturbances cannot be reliably measured, and they have no past data.</p>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q19</span><span class="tag exam">Exam-style</span><span class="lvl">65 pts</span></div>
+  <div class="q-text">
+    <p>(a) <strong>Learning environment (15 pts).</strong> The company is not keen on letting an autonomous system run on the production line, especially learning from scratch. You can collect data during regular operation and talk to their most experienced operators. They might let you try the system on the line if you can convince them it is safe. How would you collect data for RL? (Read the later parts first.)</p>
+    <p>(b) <strong>Action space (5 pts).</strong> What is your action space? Would you treat each action individually?</p>
+    <p>(c) <strong>State space (10 pts).</strong> They can capture images of a single puff leaving the machine. How would you build your state space on top of this? Would you use the entire image or extract features? Would you include the previous time step's actions in the state? Justify all of your answers.</p>
+    <p>(d) <strong>Reward function (5 pts).</strong> What is a good initial reward function? Describe it verbally or give a formula.</p>
+    <p>(f) <strong>Algorithm (15 pts).</strong> Given all your answers above, which RL algorithm would you use? If you use function approximation, what is the approximator for your value function (value, Q-value, advantage etc.) and, if applicable, the policy?</p>
+    <p>(g) <strong>Safety (5 pts).</strong> Even as a decision aid, you do not want to generate controls that damage the equipment or the product. What would you do to ensure this? The answer may lie outside RL.</p>
+    <p>(h) <strong>Viability (10 pts).</strong> Based on everything above, is RL a viable choice for this problem? Justify.</p>
+  </div>
+  <div class="solution"><p>No official solution exists for this paper. Ask Claude to grade your answer.</p></div>
+</div>
+
+<!-- Q20 -->
+<div class="box example">
+  <span class="label">Q20 · Fall 19 MT4 Q1 · 100 pts</span>
+  <p>You work for a video-streaming service. A new hit show is burdening your servers, and not all clients have good network connections, yet everybody wants to watch without interruption and in as good quality as possible. The CTO wants to solve the bandwidth issue by making the client adapt the video bitrate automatically, and you said you can do it with RL. Some information that may or may not be useful:</p>
+  <ul>
+    <li>Bitrate (bits per second) is a key contributor to video quality. Others: resolution, codec, framerate (below 24 is bad; above 60 is imperceptible to most people). Audio bitrate is constant.</li>
+    <li>A typical client has a playback buffer holding a portion of the video around the current time step. It may or may not be dynamic.</li>
+    <li>The client has access to username, login time, login frequency, time of day, location (GPS or IP), video history, duration of the current video and current time step of the video.</li>
+    <li>The client can also get the ping time to the server and the current server utilization.</li>
+    <li>Clients want both uninterrupted watching and high video quality.</li>
+  </ul>
+</div>
+
+<div class="q" data-type="open">
+  <div class="q-head"><span class="q-num">Q20</span><span class="tag exam">Exam-style</span><span class="lvl">100 pts</span></div>
+  <div class="q-text"><p>Formulate the problem by defining the state space, action space and rewards. Then propose an RL algorithm, including the data-collection part. You can make any assumptions as long as you state them clearly.</p></div>
+  <div class="solution"><p>No official solution exists for this paper. Ask Claude to grade your answer.</p></div>
+</div>
+
+<nav class="lesson-nav">
+  <a href="0019-baselines-advantage-critic.html">← Prev</a>
+  <a href="../index.html">Course index</a>
+  <span class="spacer"></span>
+  <a href="../reference/formula-sheet.html">Formula sheet →</a>
+</nav>
+
+</main>
+</body>
+</html>
